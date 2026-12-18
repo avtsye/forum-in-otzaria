@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>פורום אוצריא</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">א</span><div><strong>פורום אוצריא</strong><small id="connection-label">ממשק משולב באוצריא</small></div></div>
+      <div class="top-actions"><button class="icon-button" id="refresh-button" title="רענון" aria-label="רענון">↻</button><button class="icon-button" id="settings-button" title="הגדרות" aria-label="הגדרות">⚙</button></div>
+    </header>
+    <nav class="tabs" aria-label="ניווט בפורום">
+      <button class="tab active" data-view="home">ראשי</button>
+      <button class="tab" data-view="topics">דיונים</button>
+      <button class="tab" data-view="notifications">התראות <span id="unread-count" class="count" hidden>0</span></button>
+      <button class="tab" data-view="account">החשבון שלי</button>
+    </nav>
+    <main id="main-content" class="main-content">
+      <section class="welcome-card">
+        <div class="eyebrow">קהילת אוצריא</div>
+        <h1>ברוכים הבאים לפורום</h1>
+        <p>הפורום יופיע כאן כחלק מאוצריא, עם גישה לדיונים, תגובות והתראות.</p>
+        <div class="status-line"><span class="status-dot"></span><span id="forum-status">ממתין לחיבור שירות הפורום</span></div>
+        <button class="primary-button" id="open-forum-button">פתיחת אתר הפורום</button>
+      </section>
+      <section class="section-card">
+        <div class="section-heading"><div><h2>זמן שימוש היום</h2><p>המעקב חל על זמן שבו תוסף הפורום פתוח ופעיל.</p></div><span class="time-icon">◷</span></div>
+        <div class="time-row"><strong id="time-used">0 דקות</strong><span id="time-limit-label">מכסה: 30 דקות</span></div>
+        <div class="progress-track"><div id="time-progress" class="progress-fill"></div></div>
+        <p id="time-remaining" class="muted">נותרו 30 דקות להיום</p>
+      </section>
+      <section class="section-card next-step">
+        <h2>מה יופיע כאן?</h2>
+        <div class="feature-list">
+          <div><span class="feature-icon">▤</span><span><b>דיונים ותגובות</b><small>קריאה, חיפוש וכתיבה בפורום המקורי.</small></span></div>
+          <div><span class="feature-icon">♧</span><span><b>התראות</b><small>הודעות חדשות מתוך אוצריא, בכפוף לתמיכת שרת הפורום.</small></span></div>
+          <div><span class="feature-icon">◷</span><span><b>הגבלת זמן</b><small>מכסה יומית אישית, ללא עצירות כפויות במהלך היום.</small></span></div>
+        </div>
+      </section>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+    </main>
+    <footer class="footer">פורום אוצריא · תוסף קהילתי</footer>
+  </div>
+  <dialog id="settings-dialog" class="settings-dialog">
+    <form method="dialog" id="settings-form">
+      <div class="dialog-heading"><div><h2>הגדרות שימוש</h2><p>ההגבלה חלה על הפורום בלבד.</p></div><button class="icon-button" value="cancel" aria-label="סגירה">×</button></div>
+      <label for="daily-limit">מכסת זמן יומית (בדקות)</label>
+      <input id="daily-limit" type="number" min="1" max="1440" step="1" value="30" required>
+      <p class="field-help">אפשר לשנות את המכסה בכל עת. אין הפסקה כפויה כל 15 דקות.</p>
+      <div class="dialog-actions"><button class="secondary-button" value="cancel">ביטול</button><button class="primary-button" id="save-settings" value="default">שמירת הגדרות</button></div>
+    </form>
+  </dialog>
+  <script src="js/app.js"></script>
+</body>
+</html>
