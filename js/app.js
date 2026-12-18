@@ -107,9 +107,6 @@
       $("settings-dialog").close();
       state.lastTick=activeNow()?Date.now():null;
     });
-    $("forum-frame").addEventListener("load",() => {
-      if ($("forum-frame").src !== "about:blank") $("connection-label").textContent="טוען את הפורום המקורי";
-    });
   }
   async function boot(payload) {
     if (state.booted) return;
