@@ -433,7 +433,8 @@
       if (listType) output.push("</" + listType + ">");
       listType = "";
     };
-    for (const line of lines) {
+    for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
+      const line = lines[lineIndex];
       if (/^\s*```/.test(line)) {
         flushParagraph(); closeList();
         if (inCode) {
@@ -447,6 +448,37 @@
       const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
       const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
       const quote = line.match(/^\s*>\s?(.*)$/);
+      const splitTableRow = (value) => {
+        const trimmed = value.trim().replace(/^\\|/, "").replace(/\\|$/, "");
+        return trimmed.split("|").map(cell => cell.trim());
+      };
+      const isTableDivider = (value) => {
+        const cells = splitTableRow(value);
+        return cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
+      };
+      if (line.includes("|") && lineIndex + 1 < lines.length && isTableDivider(lines[lineIndex + 1])) {
+        flushParagraph(); closeList();
+        const headers = splitTableRow(line);
+        const alignments = splitTableRow(lines[lineIndex + 1]).map(cell =>
+          cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "left" : cell.startsWith(":") ? "right" : ""
+        );
+        const headerCells = headers.map((cell, index) =>
+          "<th" + (alignments[index] ? ' style="text-align:' + alignments[index] + '"' : "") + ">" + markdownInline(cell) + "</th>"
+        ).join("");
+        const rows = [];
+        lineIndex += 2;
+        while (lineIndex < lines.length && lines[lineIndex].trim() && lines[lineIndex].includes("|")) {
+          const cells = splitTableRow(lines[lineIndex]);
+          rows.push("<tr>" + headers.map((_, index) => {
+            const align = alignments[index];
+            return "<td" + (align ? ' style="text-align:' + align + '"' : "") + ">" + markdownInline(cells[index] || "") + "</td>";
+          }).join("") + "</tr>");
+          lineIndex += 1;
+        }
+        lineIndex -= 1;
+        output.push("<table><thead><tr>" + headerCells + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>");
+        continue;
+      }
       if (!line.trim()) { flushParagraph(); closeList(); continue; }
       if (/^\s*(---+|___+|\*\*\*+)\s*$/.test(line)) { flushParagraph(); closeList(); output.push("<hr>"); continue; }
       if (heading) { flushParagraph(); closeList(); const level = Math.min(heading[1].length, 3); output.push("<h" + level + ">" + markdownInline(heading[2]) + "</h" + level + ">"); continue; }
