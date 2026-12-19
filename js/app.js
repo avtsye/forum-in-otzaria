@@ -13,7 +13,7 @@
     usedMs: 0,
     lastTick: null,
     booted: false,
-    view: "recent",
+    view: "categories",
     returnView: "recent",
     currentTopic: null,
     currentUser: null,
@@ -859,6 +859,7 @@
   function updateTabs() {
     $("recent-tab").classList.toggle("active", state.view === "recent");
     $("categories-tab").classList.toggle("active", state.view === "categories");
+    if ($("guides-tab")) $("guides-tab").classList.toggle("active", state.view === "guides");
     $("users-tab").classList.toggle("active", state.view === "users" || state.view === "user" || state.view === "user-activity");
     ["popular","tags","groups","notifications"].forEach((name) => $(name + "-tab").classList.toggle("active", state.view === name || (name === "tags" && state.view === "tag")));
   }
@@ -1146,6 +1147,7 @@
     $("refresh-button").addEventListener("click", refreshCurrent);
     $("recent-tab").addEventListener("click", loadRecent);
     $("categories-tab").addEventListener("click", loadCategories);
+    if ($("guides-tab")) $("guides-tab").addEventListener("click", () => loadCategory(13, "guides", "מדריכים"));
     $("users-tab").addEventListener("click", () => loadUsers());
     $("popular-tab").addEventListener("click", loadPopular);
     $("tags-tab").addEventListener("click", loadTags);
@@ -1227,7 +1229,7 @@
       renderRetry("החיבור לפורום זמין מתוך אוצריא בלבד.");
       return;
     }
-    loadRecent();
+    loadCategories();
   }
 
   if (hostAvailable() && typeof window.Otzaria.on === "function") {
