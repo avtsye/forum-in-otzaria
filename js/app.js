@@ -455,16 +455,8 @@
     });
     const uploadButton = makeButton("העלאת תמונה אינה נתמכת כרגע", "secondary-button", () => showStatus("העלאת תמונות תופעל לאחר שאוצריא תאפשר שליחת קבצים בינאריים לשרת NodeBB.", true));
     uploadButton.disabled = true;
-    const fileInput = document.createElement("input");
-    fileInput.type = "file";
-    fileInput.accept = "image/*";
-    fileInput.hidden = true;
     tools.append(emojiButton, uploadButton);
     form.append(tools);
-  }
-
-  async function uploadForumImage() {
-    throw new Error("גרסת ממשק הרשת של אוצריא מקבלת גוף טקסט בלבד, ולכן אינה יכולה להעביר קובץ תמונה בינארי לשרת NodeBB. נדרש עדכון SDK שמאפשר העלאת multipart בינארית; לא נשלחת תמונה פגומה.");
   }
 
 
