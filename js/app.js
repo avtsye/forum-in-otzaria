@@ -1522,6 +1522,11 @@
     posts.forEach((post) => {
       const card = document.createElement("article");
       card.className = "post-card";
+      const postIndex = Number(post.index || post.pid || 0);
+      if (Number.isFinite(postIndex) && postIndex > 0) {
+        card.dataset.postIndex = String(postIndex);
+        card.id = "forum-post-" + postIndex;
+      }
       const postMeta = document.createElement("div");
       postMeta.className = "post-meta";
       const authorBlock = document.createElement("div");
@@ -1539,6 +1544,27 @@
       body.className = "post-body";
       renderRichContent(body, post.content || post.rawContent || "");
       card.append(postMeta, body);
+      const postActions = document.createElement("div");
+      postActions.className = "post-actions";
+      const quoteButton = makeButton("ציטוט", "secondary-button post-quote-button", () => {
+        if (!state.loggedInUser) {
+          $("login-dialog").showModal();
+          showStatus("יש להתחבר כדי לצטט ולהגיב לדיון.", false);
+          return;
+        }
+        const textarea = replySection.querySelector("textarea");
+        if (!textarea) return;
+        const quotedText = htmlToText(post.content || post.rawContent || "").trim();
+        if (!quotedText) {
+          showStatus("אין תוכן זמין לציטוט בהודעה הזאת.", true);
+          return;
+        }
+        const quote = quotedText.split("\n").map(line => "> " + line).join("\n");
+        insertAtCursor(textarea, (textarea.value.trim() ? "\n\n" : "") + (userName(post.user) || "משתמש") + " כתב:\n" + quote + "\n\n");
+        textarea.focus();
+      });
+      postActions.append(quoteButton);
+      card.append(postActions);
       list.append(card);
     });
     if (!posts.length) {
