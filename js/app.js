@@ -449,7 +449,7 @@
       const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
       const quote = line.match(/^\s*>\s?(.*)$/);
       const splitTableRow = (value) => {
-        const trimmed = value.trim().replace(/^\\|/, "").replace(/\\|$/, "");
+        const trimmed = value.trim().replace(/^\|/, "").replace(/\|$/, "");
         return trimmed.split("|").map(cell => cell.trim());
       };
       const isTableDivider = (value) => {
