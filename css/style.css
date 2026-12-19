@@ -236,7 +236,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .post-body ul,.post-body ol{padding-inline-start:1.6em}
 .composer-tools{display:flex;align-items:center;gap:var(--space-sm,8px);flex-wrap:wrap;position:relative}
 .composer-tools button:disabled{opacity:.55;cursor:not-allowed}
-.emoji-picker{display:grid;grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px;padding:var(--space-sm,8px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);box-shadow:var(--elevation-2,0 4px 16px rgba(0,0,0,.12));max-width:340px}
+.emoji-picker{display:grid;grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px;padding:var(--space-sm,8px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);box-shadow:var(--elevation-2);max-width:340px}
 .emoji-choice{min-width:36px;min-height:36px;padding:2px;border:0;border-radius:var(--radius-sm,var(--radius));background:transparent;font-size:21px;cursor:pointer}
 .emoji-choice:hover{background:var(--color-surface-container-high)}
 .post-meta{display:flex;align-items:center;justify-content:space-between;gap:var(--space-sm,8px)}
