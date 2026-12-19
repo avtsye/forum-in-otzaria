@@ -1528,7 +1528,7 @@
     posts.forEach((post) => {
       const card = document.createElement("article");
       card.className = "post-card";
-      const postIndex = Number(post.index || post.pid || 0);
+      const postIndex = Number(post.index || 0);
       if (Number.isFinite(postIndex) && postIndex > 0) {
         card.dataset.postIndex = String(postIndex);
         card.id = "forum-post-" + postIndex;
