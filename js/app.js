@@ -549,6 +549,12 @@
   function addComposerTools(form, textarea) {
     const tools = document.createElement("div");
     tools.className = "composer-tools";
+    textarea.addEventListener("keydown", (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        if (typeof form.requestSubmit === "function") form.requestSubmit();
+      }
+    });
     const emojiButton = makeButton("😀 אימוג׳י", "secondary-button", () => {
       let picker = tools.querySelector(".emoji-picker");
       if (picker) { picker.remove(); return; }
@@ -563,7 +569,10 @@
     });
     const uploadButton = makeButton("העלאת תמונה אינה נתמכת כרגע", "secondary-button", () => showStatus("העלאת תמונות תופעל לאחר שאוצריא תאפשר שליחת קבצים בינאריים לשרת NodeBB.", true));
     uploadButton.disabled = true;
-    tools.append(emojiButton, uploadButton);
+    const shortcutHint = document.createElement("span");
+    shortcutHint.className = "composer-shortcut-hint";
+    shortcutHint.textContent = "Ctrl+Enter לשליחה";
+    tools.append(emojiButton, uploadButton, shortcutHint);
     form.append(tools);
   }
 
