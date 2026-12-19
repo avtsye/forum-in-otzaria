@@ -7,7 +7,6 @@
   --muted:var(--color-on-surface-variant);
   --card:var(--surface-card,var(--color-surface-container));
   --topbar:var(--surface-top-bar,var(--color-surface-container-high));
-  --radius:var(--radius,8px);
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
