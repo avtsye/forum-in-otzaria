@@ -777,7 +777,8 @@
         content.append(body, date);
         button.append(content);
         button.addEventListener("click", () => {
-          if (item.path) openExternal(item.path.startsWith("/") ? item.path : "/" + item.path);
+          if (item.path) openNotificationTarget(item.path);
+          else showStatus("להתראה הזאת לא צורף קישור ליעד.", true);
         });
         list.append(button);
       });
@@ -1007,6 +1008,36 @@
     $("forum-content").replaceChildren(container);
   }
 
+  async function openNotificationTarget(rawPath) {
+    let target;
+    try { target = new URL(safeText(rawPath), FORUM_BASE_URL + "/"); }
+    catch (_) { showStatus("הקישור שבהתראה אינו תקין.", true); return; }
+    if (target.origin !== new URL(FORUM_BASE_URL).origin) {
+      showStatus("ההתראה מפנה לכתובת שאינה חלק מפורום אוצריא; היא לא נפתחה מחוץ לתוסף.", true);
+      return;
+    }
+    let route = target.pathname;
+    const prefix = new URL(FORUM_BASE_URL).pathname.replace(/\/$/, "");
+    if (route.startsWith(prefix + "/")) route = route.slice(prefix.length);
+    if (route === prefix || route === prefix + "/") route = "/";
+    const parts = route.split("/").filter(Boolean).map((part) => {
+      try { return decodeURIComponent(part); } catch (_) { return part; }
+    });
+    state.returnView = state.view === "topic" ? state.returnView : state.view;
+    if (parts[0] === "topic" && parts[1] && /^\d+$/.test(parts[1])) {
+      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מהתראה" };
+      state.currentTopic = topic;
+      return loadTopic(topic);
+    }
+    if (parts[0] === "category" && parts[1] && /^\d+$/.test(parts[1])) return loadCategory(parts[1], parts[2] || "category", "קטגוריה מהתראה");
+    if (parts[0] === "user" && parts[1]) return loadUserProfile(parts[1]);
+    if ((parts[0] === "tag" || parts[0] === "tags") && parts[1]) return loadTagTopics(parts[1]);
+    if (parts[0] === "popular") return loadPopular();
+    if (parts[0] === "recent" || route === "/") return loadRecent();
+    if (parts[0] === "users") return loadUsers();
+    if (parts[0] === "groups") return loadGroups();
+    showStatus("היעד הזה עדיין אינו נתמך בתצוגה הפנימית: " + route, true);
+  }
   async function openExternal(path) {
     const url = new URL(FORUM_BASE_URL + path).toString();
     try { await hostCall("app.openUrl", { url }); }
