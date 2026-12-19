@@ -27,6 +27,7 @@
       <section class="forum-toolbar" aria-label="ניווט בפורום">
         <div class="view-tabs">
           <button class="tab-button active" id="categories-tab" type="button">דף הבית</button>
+          <button class="tab-button" id="unread-tab" type="button">לא נקראו <span class="tab-count" id="unread-count" hidden></span></button>
           <button class="tab-button" id="guides-tab" type="button">מדריכים</button>
           <button class="tab-button" id="recent-tab" type="button">פוסטים אחרונים</button>
           <button class="tab-button" id="users-tab" type="button">משתמשים</button>
@@ -43,7 +44,7 @@
 
       <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
       <section id="forum-content" class="forum-content" aria-live="polite">
-        <div class="loading-state">טוען את הדיונים האחרונים…</div>
+        <div class="loading-state">טוען את הפורום…</div>
       </section>
 
       <section id="blocked-overlay" class="blocked-overlay" hidden>
