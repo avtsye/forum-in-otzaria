@@ -396,11 +396,83 @@
     } catch (_) { return ""; }
   }
 
-  function renderRichContent(target, html) {
-    const source = safeText(html);
+  function escapeMarkdownHtml(value) {
+    return safeText(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  function markdownInline(value) {
+    let text = escapeMarkdownHtml(value);
+    const code = [];
+    text = text.replace(/`([^`\n]+)`/g, (_, body) => {
+      const token = "MDINLINECODE" + code.length + "TOKEN";
+      code.push("<code>" + body + "</code>");
+      return token;
+    });
+    text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+[^)]*)?\)/g, '<img alt="$1" src="$2">');
+    text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)/g, '<a href="$2">$1</a>');
+    text = text.replace(/\*\*(.+?)\*\*|__(.+?)__/g, "<strong>$1$2</strong>");
+    text = text.replace(/~~(.+?)~~/g, "<s>$1</s>");
+    text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+    text = text.replace(/(^|[^_])_([^_\n]+)_(?!_)/g, "$1<em>$2</em>");
+    code.forEach((html, index) => { text = text.replace("MDINLINECODE" + index + "TOKEN", html); });
+    return text;
+  }
+
+  function markdownToHtml(source) {
+    const lines = safeText(source).replace(/\r\n?/g, "\n").split("\n");
+    const output = [];
+    let paragraph = [];
+    let listType = "";
+    let inCode = false;
+    let codeLines = [];
+    const flushParagraph = () => {
+      if (paragraph.length) output.push("<p>" + paragraph.map(markdownInline).join("<br>") + "</p>");
+      paragraph = [];
+    };
+    const closeList = () => {
+      if (listType) output.push("</" + listType + ">");
+      listType = "";
+    };
+    for (const line of lines) {
+      if (/^\s*```/.test(line)) {
+        flushParagraph(); closeList();
+        if (inCode) {
+          output.push("<pre><code>" + codeLines.map(escapeMarkdownHtml).join("\n") + "</code></pre>");
+          codeLines = []; inCode = false;
+        } else inCode = true;
+        continue;
+      }
+      if (inCode) { codeLines.push(line); continue; }
+      const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+      const unordered = line.match(/^\s*[-*+]\s+(.+)$/);
+      const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+      const quote = line.match(/^\s*>\s?(.*)$/);
+      if (!line.trim()) { flushParagraph(); closeList(); continue; }
+      if (/^\s*(---+|___+|\*\*\*+)\s*$/.test(line)) { flushParagraph(); closeList(); output.push("<hr>"); continue; }
+      if (heading) { flushParagraph(); closeList(); const level = Math.min(heading[1].length, 3); output.push("<h" + level + ">" + markdownInline(heading[2]) + "</h" + level + ">"); continue; }
+      if (unordered || ordered) {
+        flushParagraph();
+        const nextType = unordered ? "ul" : "ol";
+        if (listType !== nextType) { closeList(); output.push("<" + nextType + ">"); listType = nextType; }
+        output.push("<li>" + markdownInline((unordered || ordered)[1]) + "</li>");
+        continue;
+      }
+      if (quote) { flushParagraph(); closeList(); output.push("<blockquote><p>" + markdownInline(quote[1]) + "</p></blockquote>"); continue; }
+      closeList();
+      paragraph.push(line);
+    }
+    flushParagraph(); closeList();
+    if (inCode) output.push("<pre><code>" + codeLines.map(escapeMarkdownHtml).join("\n") + "</code></pre>");
+    return output.join("\n");
+  }
+
+  function renderRichContent(target, content) {
+    const source = safeText(content);
     if (!source) return;
-    const parsed = new DOMParser().parseFromString(source, "text/html");
-    const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","BLOCKQUOTE","UL","OL","LI","CODE","PRE","A","IMG","SPAN","DIV","H1","H2","H3"]);
+    const hasRenderedHtml = /<\/?(?:p|div|br|strong|b|em|i|u|s|blockquote|ul|ol|li|code|pre|a|img|h[1-6]|table|hr)\b/i.test(source);
+    const markup = hasRenderedHtml ? source : markdownToHtml(source);
+    const parsed = new DOMParser().parseFromString(markup, "text/html");
+    const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","DEL","BLOCKQUOTE","UL","OL","LI","CODE","PRE","A","IMG","SPAN","DIV","H1","H2","H3","HR","TABLE","THEAD","TBODY","TR","TH","TD","SUB","SUP"]);
     const copyNode = (node) => {
       if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || "");
       if (node.nodeType !== Node.ELEMENT_NODE || !allowed.has(node.tagName)) {
@@ -523,7 +595,8 @@
       return;
     }
     state.returnView = state.view === "topic" ? state.returnView : state.view;
-    state.currentTopic = { tid: String(tid), slug: topicSlug(topic), title: safeText(topic.titleRaw || topic.title || topic.name) };
+    const teaserIndex = Number(topic.teaser && topic.teaser.index || topic.index || 0);
+    state.currentTopic = { tid: String(tid), slug: topicSlug(topic), title: safeText(topic.titleRaw || topic.title || topic.name), targetIndex: Number.isFinite(teaserIndex) && teaserIndex > 1 ? teaserIndex : 0 };
     loadTopic(state.currentTopic);
   }
 
@@ -661,7 +734,8 @@
     setLoading("טוען את הדיון…");
     const request = ++state.requestId;
     try {
-      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/1");
+      const requestedIndex = Number(topic.targetIndex || 0);
+      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/" + (requestedIndex > 1 ? requestedIndex : 1));
       if (request !== state.requestId) return;
       renderTopic(data, topic);
       $("connection-label").textContent = "דיון מהפורום המקורי";
@@ -831,6 +905,11 @@
     posts.forEach((post) => {
       const card = document.createElement("article");
       card.className = "post-card";
+      const postIndex = Number(post.index || post.indexInTopic || 0);
+      if (postIndex > 0) {
+        card.dataset.postIndex = String(postIndex);
+        card.id = "forum-post-" + postIndex;
+      }
       const meta = document.createElement("div");
       meta.className = "post-meta";
       const author = post.user || { username: userslug };
@@ -1486,6 +1565,20 @@
     }
     container.append(replySection);
     $("forum-content").replaceChildren(container);
+    const requestedIndex = Number(fallback && fallback.targetIndex || topic.teaser && topic.teaser.index || topic.postIndex || 0);
+    if (requestedIndex > 1) {
+      requestAnimationFrame(() => {
+        const content = $("forum-content");
+        const exact = content.querySelector('[data-post-index="' + requestedIndex + '"]');
+        const last = list.querySelector(".post-card:last-of-type");
+        const target = exact || last;
+        if (target) {
+          target.classList.add("post-new-target");
+          const top = target.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop - 14;
+          content.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+        }
+      });
+    }
   }
 
   async function openNotificationTarget(rawPath) {
