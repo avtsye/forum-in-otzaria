@@ -463,7 +463,7 @@
           cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "left" : cell.startsWith(":") ? "right" : ""
         );
         const headerCells = headers.map((cell, index) =>
-          "<th" + (alignments[index] ? ' style="text-align:' + alignments[index] + '"' : "") + ">" + markdownInline(cell) + "</th>"
+          "<th" + (alignments[index] ? ' data-align="' + alignments[index] + '"' : "") + ">" + markdownInline(cell) + "</th>"
         ).join("");
         const rows = [];
         lineIndex += 2;
@@ -471,7 +471,7 @@
           const cells = splitTableRow(lines[lineIndex]);
           rows.push("<tr>" + headers.map((_, index) => {
             const align = alignments[index];
-            return "<td" + (align ? ' style="text-align:' + align + '"' : "") + ">" + markdownInline(cells[index] || "") + "</td>";
+            return "<td" + (align ? ' data-align="' + align + '"' : "") + ">" + markdownInline(cells[index] || "") + "</td>";
           }).join("") + "</tr>");
           lineIndex += 1;
         }
@@ -524,6 +524,10 @@
         return image;
       }
       const element = document.createElement(node.tagName.toLowerCase());
+      if (node.tagName === "TH" || node.tagName === "TD") {
+        const align = node.getAttribute("data-align") || "";
+        if (["left", "center", "right"].includes(align)) element.style.textAlign = align;
+      }
       if (node.tagName === "A") {
         const href = safeMediaUrl(node.getAttribute("href"));
         if (href) { element.href = href; element.target = "_blank"; element.rel = "noopener noreferrer"; }
