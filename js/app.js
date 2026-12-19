@@ -15,6 +15,10 @@
     view: "recent",
     returnView: "recent",
     currentTopic: null,
+    currentUser: null,
+    loggedInUser: null,
+    csrfToken: "",
+    sessionCookies: new Map(),
     requestId: 0,
     lastData: null
   };
@@ -157,31 +161,113 @@
     return (documentFragment.body.textContent || "").replace(/\s+/g, " ").trim();
   }
 
-  async function requestJson(path) {
-    if (!hostAvailable()) {
-      throw new Error("יש לפתוח את התוסף מתוך אוצריא כדי להתחבר לשרת הפורום.");
-    }
+  function captureCookies(headers) {
+    if (!headers) return;
+    const raw = headers["set-cookie"] || headers["Set-Cookie"] || "";
+    if (!raw) return;
+    const parts = String(raw).split(/, (?=[^;,]+=)/);
+    parts.forEach((part) => {
+      const first = part.split(";")[0].trim();
+      const separator = first.indexOf("=");
+      if (separator <= 0) return;
+      const name = first.slice(0, separator).trim();
+      const value = first.slice(separator + 1).trim();
+      if (!value || /max-age=0/i.test(part)) state.sessionCookies.delete(name);
+      else state.sessionCookies.set(name, value);
+    });
+  }
+
+  async function requestRaw(path, options = {}) {
+    if (!hostAvailable()) throw new Error("יש לפתוח את התוסף מתוך אוצריא כדי להתחבר לשרת הפורום.");
     const url = new URL(FORUM_BASE_URL + path).toString();
+    const headers = Object.assign({ "Accept": "application/json" }, options.headers || {});
+    if (state.sessionCookies.size) headers.Cookie = Array.from(state.sessionCookies.entries()).map(([key, value]) => key + "=" + value).join("; ");
     const stream = window.Otzaria.call("network.fetchStream", {
       url,
-      method: "GET",
-      headers: { "Accept": "application/json" },
+      method: options.method || "GET",
+      headers,
+      body: options.body,
       timeoutMs: 30000
     });
-    let status = null;
+    let response = null;
     let text = "";
     for await (const chunk of stream) {
       if (chunk.type === "response") {
-        status = chunk.status;
-        if (!chunk.ok) throw new Error("שרת הפורום החזיר שגיאת HTTP " + chunk.status);
+        response = chunk;
+        captureCookies(chunk.headers);
       } else if (chunk.type === "data") {
         text += chunk.body || "";
         if (text.length > 2500000) throw new Error("תגובת הפורום גדולה מדי להצגה.");
       }
     }
-    if (status === null) throw new Error("לא התקבלה תשובה משרת הפורום.");
-    try { return JSON.parse(text); }
+    if (!response) throw new Error("לא התקבלה תשובה משרת הפורום.");
+    return { status: response.status, ok: response.ok, headers: response.headers || {}, text };
+  }
+
+  async function requestJson(path, options = {}) {
+    const response = await requestRaw(path, options);
+    if (!response.ok) throw new Error("שרת הפורום החזיר שגיאת HTTP " + response.status);
+    try { return JSON.parse(response.text); }
     catch (_) { throw new Error("שרת הפורום לא החזיר נתוני JSON תקינים. ייתכן שהכתובת השתנתה או שנדרשת גישה אחרת."); }
+  }
+
+  async function loginToForum(username, password) {
+    const loginInfo = await requestJson("/api/login");
+    if (loginInfo.allowLocalLogin === false) {
+      throw new Error("הפורום אינו מאפשר כניסה בסיסמה מקומית. יש להשתמש בשיטת הכניסה החיצונית באתר.");
+    }
+    const config = await requestJson("/api/config");
+    state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
+    if (!state.csrfToken) throw new Error("שרת הפורום לא מסר אסימון אבטחה לכניסה. לא נשלחו פרטי החשבון.");
+    const body = new URLSearchParams({ username, password, _csrf: state.csrfToken }).toString();
+    const response = await requestRaw("/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": state.csrfToken },
+      body
+    });
+    if (response.status < 200 || response.status >= 400) {
+      throw new Error("הכניסה נדחתה על ידי שרת הפורום (HTTP " + response.status + ").");
+    }
+    const me = await requestJson("/api/self");
+    const user = me.user || me;
+    if (!user || !(user.uid || user.userslug || user.username)) {
+      state.sessionCookies.clear();
+      throw new Error("השרת לא אישר שהכניסה הצליחה. בדוק את פרטי החשבון ונסה שוב.");
+    }
+    state.loggedInUser = user;
+    state.csrfToken = safeText(config.csrf_token || "");
+    updateAccountButton();
+    showStatus("התחברת בהצלחה לחשבון הפורום: " + (user.displayname || user.username || ""), false);
+    $("login-dialog").close();
+    $("login-password").value = "";
+    return user;
+  }
+
+  function updateAccountButton() {
+    const button = $("account-button");
+    if (!button) return;
+    if (state.loggedInUser) {
+      button.textContent = userName(state.loggedInUser) || "החשבון שלי";
+      button.title = "החשבון שלי";
+      button.classList.add("account-signed-in");
+    } else {
+      button.textContent = "כניסה";
+      button.title = "כניסה לחשבון הפורום";
+      button.classList.remove("account-signed-in");
+    }
+  }
+
+  async function checkSession() {
+    if (!state.sessionCookies.size) return;
+    try {
+      const me = await requestJson("/api/self");
+      state.loggedInUser = me.user || me;
+      updateAccountButton();
+    } catch (_) {
+      state.sessionCookies.clear();
+      state.loggedInUser = null;
+      updateAccountButton();
+    }
   }
 
   function normalizeTopics(data) {
@@ -356,9 +442,155 @@
     }
   }
 
+  function normalizeUsers(data) {
+    if (Array.isArray(data)) return data;
+    if (!data || typeof data !== "object") return [];
+    return data.users || data.results || data.data || [];
+  }
+
+  async function loadUsers(term = "") {
+    state.view = "users";
+    updateTabs();
+    showStatus("");
+    setLoading("טוען את רשימת המשתמשים…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/users?section=joindate" + (term ? "&term=" + encodeURIComponent(term) : ""));
+      if (request !== state.requestId) return;
+      renderUsers(normalizeUsers(data), data.userCount, term);
+      $("connection-label").textContent = "רשימת המשתמשים מהפורום המקורי";
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון את רשימת המשתמשים.");
+    }
+  }
+
+  function renderUsers(users, count, term) {
+    const container = document.createElement("div");
+    container.append(sectionHeading("משתמשי הפורום", count ? Number(count).toLocaleString("he-IL") + " משתמשים" : "חיפוש משתמשים בפורום המקורי"));
+    const list = document.createElement("div");
+    list.className = "user-list";
+    if (!users.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = term ? "לא נמצאו משתמשים התואמים לחיפוש." : "לא נמצאו משתמשים להצגה.";
+      list.append(empty);
+    }
+    users.forEach((user) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "user-card";
+      const details = document.createElement("span");
+      details.className = "user-card-details";
+      const name = document.createElement("strong");
+      name.textContent = userName(user) || "משתמש";
+      const meta = document.createElement("span");
+      meta.className = "user-card-meta";
+      const parts = [];
+      if (user.postcount !== undefined) parts.push(Number(user.postcount).toLocaleString("he-IL") + " הודעות");
+      if (user.reputation !== undefined) parts.push("מוניטין " + Number(user.reputation).toLocaleString("he-IL"));
+      if (user.status) parts.push(user.status === "online" ? "מחובר" : "לא מחובר");
+      meta.textContent = parts.join(" · ");
+      details.append(name, meta);
+      button.append(createAvatar(user), details);
+      button.addEventListener("click", () => loadUserProfile(user.userslug || user.username));
+      list.append(button);
+    });
+    container.append(list);
+    $("forum-content").replaceChildren(container);
+  }
+
+  async function loadUserProfile(userslug) {
+    if (!userslug) return;
+    state.view = "user";
+    state.currentUser = userslug;
+    updateTabs();
+    showStatus("");
+    setLoading("טוען פרופיל משתמש…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/user/" + encodeURIComponent(userslug));
+      if (request !== state.requestId) return;
+      renderUserProfile(data.user || data);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון את פרופיל המשתמש.");
+    }
+  }
+
+  function renderUserProfile(user) {
+    const container = document.createElement("div");
+    const back = makeButton("חזרה לרשימת המשתמשים", "secondary-button back-button", () => loadUsers($("search-input").value));
+    container.append(back);
+    const card = document.createElement("section");
+    card.className = "profile-card";
+    const header = document.createElement("div");
+    header.className = "profile-heading";
+    const avatar = createAvatar(user);
+    avatar.classList.add("profile-avatar");
+    const identity = document.createElement("div");
+    const name = document.createElement("h1");
+    name.textContent = userName(user) || "משתמש";
+    const username = document.createElement("p");
+    username.textContent = user.username ? "@" + user.username : "";
+    identity.append(name, username);
+    header.append(avatar, identity);
+    card.append(header);
+    const stats = document.createElement("div");
+    stats.className = "profile-stats";
+    [["הודעות", user.postcount], ["דיונים", user.topiccount], ["מוניטין", user.reputation]].forEach(([label, value]) => {
+      if (value === undefined || value === null) return;
+      const item = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = Number(value).toLocaleString("he-IL");
+      const caption = document.createElement("span");
+      caption.textContent = label;
+      item.append(strong, caption);
+      stats.append(item);
+    });
+    card.append(stats);
+    const joined = user.joindateISO || user.joindate;
+    if (joined) {
+      const joinedText = document.createElement("p");
+      joinedText.className = "profile-muted";
+      const date = typeof joined === "number" ? new Date(joined) : new Date(joined);
+      joinedText.textContent = "הצטרפות לפורום: " + (Number.isNaN(date.getTime()) ? safeText(joined) : date.toLocaleDateString("he-IL"));
+      card.append(joinedText);
+    }
+    container.append(card);
+    const actions = document.createElement("div");
+    actions.className = "topic-actions";
+    actions.append(makeButton("דיונים של המשתמש", "secondary-button", () => loadUserActivity(user.userslug, "topics")));
+    actions.append(makeButton("הודעות של המשתמש", "secondary-button", () => loadUserActivity(user.userslug, "posts")));
+    actions.append(makeButton("פתיחת פרופיל באתר", "secondary-button", () => openExternal("/user/" + encodeURIComponent(user.userslug || user.username))));
+    container.append(actions);
+    $("forum-content").replaceChildren(container);
+  }
+
+  async function loadUserActivity(userslug, kind) {
+    if (!userslug) return;
+    state.view = "user-activity";
+    showStatus("");
+    setLoading("טוען " + (kind === "topics" ? "דיונים" : "הודעות") + " של המשתמש…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/user/" + encodeURIComponent(userslug) + "/" + kind);
+      if (request !== state.requestId) return;
+      if (kind === "topics") renderTopics(normalizeTopics(data), "דיונים של " + userslug);
+      else renderSearchResults(data, "הודעות של " + userslug);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון את פעילות המשתמש.");
+    }
+  }
+
   function updateTabs() {
     $("recent-tab").classList.toggle("active", state.view === "recent");
     $("categories-tab").classList.toggle("active", state.view === "categories");
+    $("users-tab").classList.toggle("active", state.view === "users" || state.view === "user" || state.view === "user-activity");
   }
 
   function renderRetry(message) {
@@ -574,6 +806,8 @@
   function refreshCurrent() {
     if (isBlocked()) return;
     if (state.view === "categories") return loadCategories();
+    if (state.view === "users") return loadUsers($("search-input").value);
+    if (state.view === "user" && state.currentUser) return loadUserProfile(state.currentUser);
     if (state.view === "topic" && state.currentTopic) return loadTopic(state.currentTopic);
     if (state.view === "search") return searchForum($("search-input").value);
     if (state.view === "category") return loadRecent();
@@ -591,9 +825,31 @@
     $("refresh-button").addEventListener("click", refreshCurrent);
     $("recent-tab").addEventListener("click", loadRecent);
     $("categories-tab").addEventListener("click", loadCategories);
+    $("users-tab").addEventListener("click", () => loadUsers());
+    $("account-button").addEventListener("click", () => {
+      if (state.loggedInUser) {
+        const slug = state.loggedInUser.userslug || state.loggedInUser.username;
+        if (slug) loadUserProfile(slug);
+      } else $("login-dialog").showModal();
+    });
+    $("login-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = $("login-submit");
+      button.disabled = true;
+      button.textContent = "מתחבר…";
+      try {
+        await loginToForum($("login-username").value.trim(), $("login-password").value);
+      } catch (error) {
+        showStatus(error.message, true);
+      } finally {
+        button.disabled = false;
+        button.textContent = "כניסה";
+      }
+    });
     $("search-form").addEventListener("submit", (event) => {
       event.preventDefault();
-      searchForum($("search-input").value);
+      if (state.view === "users") loadUsers($("search-input").value.trim());
+      else searchForum($("search-input").value);
     });
     $("settings-form").addEventListener("submit", async (event) => {
       if (event.submitter && event.submitter.value === "cancel") return;
