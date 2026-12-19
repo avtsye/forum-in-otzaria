@@ -482,7 +482,7 @@
       if (request !== state.requestId) return;
       state.lastData = data;
       const topics = normalizeTopics(data);
-      const count = Number(data && (data.topicCount ?? data.pagination && data.pagination.topicCount));
+      const count = Number(data && (data.topicCount ?? (data.pagination && data.pagination.topicCount)));
       if (Number.isFinite(count)) {
         state.unreadCount = count;
         updateUnreadBadge();
