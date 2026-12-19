@@ -386,14 +386,14 @@
       button.type = "button";
       button.className = "topic-card";
       const authorUser = topic.user || topic.teaser && topic.teaser.user || topic.lastpost && topic.lastpost.user || {};
-      const authorRow = document.createElement("div");
+      const authorRow = document.createElement("span");
       authorRow.className = "topic-author-row";
       const authorName = document.createElement("span");
       authorName.className = "topic-author-name";
       authorName.textContent = userName(authorUser) || "משתמש הפורום";
       authorRow.append(authorName);
 
-      const details = document.createElement("div");
+      const details = document.createElement("span");
       details.className = "topic-card-main";
       const titleNode = document.createElement("span");
       titleNode.className = "topic-title";
