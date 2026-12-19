@@ -3,6 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = "forum-in-otzaria.state.v3";
+  const SESSION_STORAGE_KEY = "forum-in-otzaria.session.v1";
   const FORUM_BASE_URL = "https://otzaria.org/forum";
   const DEFAULT_LIMIT = 30;
   const MAX_LIMIT = 1440;
@@ -238,6 +239,7 @@
     state.loggedInUser = user;
     state.csrfToken = safeText(config.csrf_token || "");
     updateAccountButton();
+    await saveSession();
     showStatus("התחברת בהצלחה לחשבון הפורום: " + (user.displayname || user.username || ""), false);
     $("login-dialog").close();
     $("login-password").value = "";
@@ -251,24 +253,81 @@
       button.textContent = userName(state.loggedInUser) || "החשבון שלי";
       button.title = "החשבון שלי";
       button.classList.add("account-signed-in");
+      if ($("logout-button")) $("logout-button").hidden = false;
     } else {
       button.textContent = "כניסה";
       button.title = "כניסה לחשבון הפורום";
       button.classList.remove("account-signed-in");
+      if ($("logout-button")) $("logout-button").hidden = true;
     }
   }
 
-  async function checkSession() {
-    if (!state.sessionCookies.size) return;
+  async function saveSession() {
+    if (!hostAvailable() || !state.sessionCookies.size) return false;
+    const session = { cookies: Array.from(state.sessionCookies.entries()), savedAt: Date.now() };
     try {
+      await hostCall("storage.set", { key: SESSION_STORAGE_KEY, value: session });
+      return true;
+    } catch (error) {
+      showStatus("התחברת, אך אוצריא לא הצליחה לשמור את ההתחברות להמשך: " + error.message, true);
+      return false;
+    }
+  }
+
+  async function clearSavedSession() {
+    state.sessionCookies.clear();
+    state.loggedInUser = null;
+    state.csrfToken = "";
+    try {
+      if (hostAvailable()) await hostCall("storage.remove", { key: SESSION_STORAGE_KEY });
+    } catch (error) {
+      showStatus("לא ניתן למחוק את פרטי ההתחברות השמורים: " + error.message, true);
+    }
+    updateAccountButton();
+  }
+
+  async function checkSession() {
+    try {
+      const saved = hostAvailable() ? await hostCall("storage.get", { key: SESSION_STORAGE_KEY }) : null;
+      if (!saved || !Array.isArray(saved.cookies) || !saved.cookies.length) {
+        updateAccountButton();
+        return;
+      }
+      state.sessionCookies = new Map(saved.cookies.filter((pair) =>
+        Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string" && typeof pair[1] === "string"
+      ));
+      if (!state.sessionCookies.size) return clearSavedSession();
       const me = await requestJson("/api/self");
-      state.loggedInUser = me.user || me;
+      const user = me.user || me;
+      if (!user || !(user.uid || user.userslug || user.username)) throw new Error("הסשן אינו תקף");
+      state.loggedInUser = user;
+      const config = await requestJson("/api/config");
+      state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
       updateAccountButton();
     } catch (_) {
-      state.sessionCookies.clear();
-      state.loggedInUser = null;
-      updateAccountButton();
+      await clearSavedSession();
     }
+  }
+
+  async function logoutFromForum() {
+    try {
+      if (state.sessionCookies.size) {
+        if (!state.csrfToken) {
+          const config = await requestJson("/api/config");
+          state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
+        }
+        await requestRaw("/logout", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": state.csrfToken },
+          body: new URLSearchParams({ _csrf: state.csrfToken }).toString()
+        });
+      }
+    } catch (error) {
+      showStatus("היציאה מהשרת לא הושלמה, אך פרטי ההתחברות המקומיים נמחקו: " + error.message, true);
+    }
+    await clearSavedSession();
+    showStatus("יצאת מחשבון הפורום.", false);
+    loadRecent();
   }
 
   function normalizeTopics(data) {
@@ -884,6 +943,22 @@
       description.textContent = htmlToText(category.description || "");
       button.append(name);
       if (description.textContent) button.append(description);
+      const stats = document.createElement("span");
+      stats.className = "category-stats";
+      const topicCount = Number(category.topic_count ?? category.topicCount ?? 0);
+      const postCount = Number(category.post_count ?? category.postCount ?? 0);
+      if (topicCount || postCount) {
+        stats.textContent = [topicCount ? topicCount + " נושאים" : "", postCount ? postCount + " הודעות" : ""].filter(Boolean).join(" · ");
+        button.append(stats);
+      }
+      const teaser = category.teaser || category.lastpost || category.lastPost;
+      if (teaser) {
+        const latest = document.createElement("span");
+        latest.className = "category-latest";
+        const latestUser = teaser.user && (teaser.user.displayname || teaser.user.username);
+        latest.textContent = [teaser.title || teaser.content || teaser.topic_title || "", latestUser ? "מאת " + latestUser : ""].filter(Boolean).join(" · ").replace(/\\s+/g, " ").slice(0, 180);
+        if (latest.textContent) button.append(latest);
+      }
       const children = Array.isArray(category.children) ? category.children : [];
       if (children.length) {
         const childNames = document.createElement("span");
@@ -1076,6 +1151,7 @@
     $("tags-tab").addEventListener("click", loadTags);
     $("groups-tab").addEventListener("click", loadGroups);
     $("notifications-tab").addEventListener("click", loadNotifications);
+    $("logout-button").addEventListener("click", logoutFromForum);
     $("account-button").addEventListener("click", () => {
       if (state.loggedInUser) {
         const slug = state.loggedInUser.userslug || state.loggedInUser.username;
@@ -1141,6 +1217,7 @@
     state.booted = true;
     await loadState();
     wireUi();
+    await checkSession();
     if (payload && payload.theme) applyTheme(payload.theme);
     state.lastTick = activeNow() ? Date.now() : null;
     if (isBlocked()) return;
