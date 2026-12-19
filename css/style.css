@@ -238,6 +238,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .forum-inline-image{display:block;max-width:min(100%,720px);max-height:560px;object-fit:contain;margin:var(--space-md,12px) 0;border-radius:var(--radius-md,var(--radius));border:1px solid var(--color-outline-variant);background:var(--color-surface-container-low)}
 .post-body ul,.post-body ol{padding-inline-start:1.6em}
 .composer-tools{display:flex;align-items:center;gap:var(--space-sm,8px);flex-wrap:wrap;position:relative}
+.composer-shortcut-hint{margin-inline-start:auto;color:var(--color-on-surface-variant);font-size:var(--text-meta,12px)}
 .composer-tools button:disabled{opacity:.55;cursor:not-allowed}
 .emoji-picker{display:grid;grid-template-columns:repeat(7,minmax(36px,1fr));gap:4px;padding:var(--space-sm,8px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);box-shadow:var(--elevation-2);max-width:340px}
 .emoji-choice{min-width:36px;min-height:36px;padding:2px;border:0;border-radius:var(--radius-sm,var(--radius));background:transparent;font-size:21px;cursor:pointer}
