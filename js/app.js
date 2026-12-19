@@ -587,10 +587,181 @@
     }
   }
 
+  async function loadPopular() {
+    state.view = "popular";
+    updateTabs();
+    showStatus("");
+    setLoading("טוען דיונים פופולריים…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/popular");
+      if (request !== state.requestId) return;
+      renderTopics(normalizeTopics(data), "דיונים פופולריים");
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון דיונים פופולריים.");
+    }
+  }
+
+  async function loadTags() {
+    state.view = "tags";
+    updateTabs();
+    showStatus("");
+    setLoading("טוען תגיות…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/tags");
+      if (request !== state.requestId) return;
+      const tags = Array.isArray(data.tags) ? data.tags : [];
+      const container = document.createElement("div");
+      container.append(sectionHeading("תגיות", "נושאים שתויגו בפורום."));
+      const list = document.createElement("div");
+      list.className = "tag-list";
+      tags.forEach((tag) => {
+        const button = makeButton("# " + safeText(tag.value || tag.name || tag.label), "tag-button", () => loadTagTopics(tag.value || tag.name || tag.label));
+        if (tag.topic_count !== undefined || tag.count !== undefined) {
+          const count = document.createElement("span");
+          count.textContent = String(tag.topic_count || tag.count || "");
+          button.append(count);
+        }
+        list.append(button);
+      });
+      if (!tags.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "לא נמצאו תגיות.";
+        list.append(empty);
+      }
+      container.append(list);
+      $("forum-content").replaceChildren(container);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון תגיות.");
+    }
+  }
+
+  async function loadTagTopics(tag) {
+    if (!tag) return;
+    state.view = "tag";
+    showStatus("");
+    setLoading("טוען דיונים לפי תגית…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/tags/" + encodeURIComponent(tag));
+      if (request !== state.requestId) return;
+      renderTopics(normalizeTopics(data), "דיונים עם התגית " + tag);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון דיונים לפי תגית.");
+    }
+  }
+
+  async function loadGroups() {
+    state.view = "groups";
+    updateTabs();
+    showStatus("");
+    setLoading("טוען קבוצות…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/groups");
+      if (request !== state.requestId) return;
+      const groups = Array.isArray(data.groups) ? data.groups : [];
+      const container = document.createElement("div");
+      container.append(sectionHeading("קבוצות משתמשים", "קבוצות המשתמשים המופיעות בפורום."));
+      const list = document.createElement("div");
+      list.className = "group-list";
+      groups.filter((group) => !group.hidden).forEach((group) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "group-card";
+        const name = document.createElement("strong");
+        name.textContent = safeText(group.displayName || group.name);
+        const description = document.createElement("span");
+        description.textContent = htmlToText(group.description || "");
+        const members = document.createElement("small");
+        members.textContent = Number(group.memberCount || 0).toLocaleString("he-IL") + " חברים";
+        button.append(name, description, members);
+        button.addEventListener("click", () => openExternal("/groups/" + encodeURIComponent(group.slug || group.nameEncoded || group.name)));
+        list.append(button);
+      });
+      if (!list.children.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "לא נמצאו קבוצות ציבוריות להצגה.";
+        list.append(empty);
+      }
+      container.append(list);
+      $("forum-content").replaceChildren(container);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון קבוצות.");
+    }
+  }
+
+  async function loadNotifications() {
+    state.view = "notifications";
+    updateTabs();
+    showStatus("");
+    if (!state.loggedInUser) {
+      const container = document.createElement("div");
+      container.className = "empty-state";
+      container.append(document.createTextNode("כדי לצפות בהתראות האישיות יש להתחבר לחשבון הפורום."));
+      container.append(makeButton("כניסה לחשבון", "primary-button", () => $("login-dialog").showModal()));
+      $("forum-content").replaceChildren(container);
+      return;
+    }
+    setLoading("טוען התראות…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/notifications");
+      if (request !== state.requestId) return;
+      const items = Array.isArray(data.notifications) ? data.notifications : [];
+      const container = document.createElement("div");
+      container.append(sectionHeading("התראות", data.unreadNids ? data.unreadNids.length + " התראות שלא נקראו" : ""));
+      const list = document.createElement("div");
+      list.className = "notification-list";
+      items.forEach((item) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "notification-card" + (item.read ? "" : " notification-unread");
+        if (item.user) button.append(createAvatar(item.user, "small"));
+        const content = document.createElement("span");
+        content.className = "notification-content";
+        const body = document.createElement("strong");
+        body.textContent = htmlToText(item.bodyShort || "התראה מהפורום");
+        const date = document.createElement("small");
+        date.textContent = item.datetimeISO ? new Date(item.datetimeISO).toLocaleString("he-IL") : "";
+        content.append(body, date);
+        button.append(content);
+        button.addEventListener("click", () => {
+          if (item.path) openExternal(item.path.startsWith("/") ? item.path : "/" + item.path);
+        });
+        list.append(button);
+      });
+      if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "אין התראות להצגה.";
+        list.append(empty);
+      }
+      container.append(list);
+      $("forum-content").replaceChildren(container);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus(error.message, true);
+      renderRetry("לא ניתן לטעון התראות. ייתכן שההתחברות פגה.");
+    }
+  }
+
   function updateTabs() {
     $("recent-tab").classList.toggle("active", state.view === "recent");
     $("categories-tab").classList.toggle("active", state.view === "categories");
     $("users-tab").classList.toggle("active", state.view === "users" || state.view === "user" || state.view === "user-activity");
+    ["popular","tags","groups","notifications"].forEach((name) => $(name + "-tab").classList.toggle("active", state.view === name));
   }
 
   function renderRetry(message) {
@@ -807,6 +978,10 @@
     if (isBlocked()) return;
     if (state.view === "categories") return loadCategories();
     if (state.view === "users") return loadUsers($("search-input").value);
+    if (state.view === "popular") return loadPopular();
+    if (state.view === "tags") return loadTags();
+    if (state.view === "groups") return loadGroups();
+    if (state.view === "notifications") return loadNotifications();
     if (state.view === "user" && state.currentUser) return loadUserProfile(state.currentUser);
     if (state.view === "topic" && state.currentTopic) return loadTopic(state.currentTopic);
     if (state.view === "search") return searchForum($("search-input").value);
@@ -826,6 +1001,10 @@
     $("recent-tab").addEventListener("click", loadRecent);
     $("categories-tab").addEventListener("click", loadCategories);
     $("users-tab").addEventListener("click", () => loadUsers());
+    $("popular-tab").addEventListener("click", loadPopular);
+    $("tags-tab").addEventListener("click", loadTags);
+    $("groups-tab").addEventListener("click", loadGroups);
+    $("notifications-tab").addEventListener("click", loadNotifications);
     $("account-button").addEventListener("click", () => {
       if (state.loggedInUser) {
         const slug = state.loggedInUser.userslug || state.loggedInUser.username;
