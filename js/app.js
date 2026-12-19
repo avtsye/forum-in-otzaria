@@ -196,6 +196,46 @@
     return data.categories || data.data || [];
   }
 
+  function userName(user) {
+    if (!user || typeof user !== "object") return "";
+    return safeText(user.displayname || user.username || user.userslug || user.name);
+  }
+
+  function avatarUrl(user) {
+    if (!user || typeof user !== "object") return "";
+    const candidate = user.picture || user.avatar || user.uploadedpicture || user.profileImage || "";
+    if (!candidate || typeof candidate !== "string") return "";
+    try {
+      const url = new URL(candidate, FORUM_BASE_URL + "/");
+      return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+    } catch (_) { return ""; }
+  }
+
+  function createAvatar(user, size = "normal") {
+    const wrapper = document.createElement("span");
+    wrapper.className = "user-avatar" + (size === "small" ? " user-avatar-small" : "");
+    const name = userName(user) || "משתמש";
+    wrapper.setAttribute("aria-label", name);
+    const imageUrl = avatarUrl(user);
+    if (imageUrl) {
+      const image = document.createElement("img");
+      image.src = imageUrl;
+      image.alt = "";
+      image.loading = "lazy";
+      image.referrerPolicy = "no-referrer";
+      image.addEventListener("error", () => {
+        wrapper.classList.add("avatar-fallback");
+        image.remove();
+        wrapper.textContent = name.trim().charAt(0) || "מ";
+      }, { once: true });
+      wrapper.append(image);
+    } else {
+      wrapper.classList.add("avatar-fallback");
+      wrapper.textContent = name.trim().charAt(0) || "מ";
+    }
+    return wrapper;
+  }
+
   function makeButton(label, className, onClick) {
     const button = document.createElement("button");
     button.type = "button";
@@ -344,20 +384,31 @@
       const button = document.createElement("button");
       button.type = "button";
       button.className = "topic-card";
+      const authorUser = topic.user || topic.teaser && topic.teaser.user || topic.lastpost && topic.lastpost.user || {};
+      const authorRow = document.createElement("div");
+      authorRow.className = "topic-author-row";
+      authorRow.append(createAvatar(authorUser, "small"));
+      const authorName = document.createElement("span");
+      authorName.className = "topic-author-name";
+      authorName.textContent = userName(authorUser) || "משתמש הפורום";
+      authorRow.append(authorName);
+
+      const details = document.createElement("div");
+      details.className = "topic-card-main";
       const titleNode = document.createElement("span");
       titleNode.className = "topic-title";
       titleNode.textContent = safeText(topic.title || topic.titleRaw || "דיון ללא כותרת");
       const meta = document.createElement("span");
       meta.className = "topic-meta";
       const category = topic.category && (topic.category.name || topic.category);
-      const user = topic.user && (topic.user.username || topic.user.displayname);
       const replies = topic.postcount !== undefined ? Math.max(0, Number(topic.postcount) - 1) + " תגובות" : "";
-      [category, user, replies].filter(Boolean).forEach((value) => {
+      [category, replies].filter(Boolean).forEach((value) => {
         const item = document.createElement("span");
         item.textContent = safeText(value);
         meta.append(item);
       });
-      button.append(titleNode, meta);
+      details.append(titleNode, meta);
+      button.append(createAvatar(authorUser), details, authorRow);
       const excerpt = htmlToText(topic.teaser || topic.content || topic.mainPost && topic.mainPost.content);
       if (excerpt) {
         const preview = document.createElement("span");
@@ -483,12 +534,17 @@
       card.className = "post-card";
       const postMeta = document.createElement("div");
       postMeta.className = "post-meta";
-      const userName = post.user && (post.user.displayname || post.user.username);
+      const authorBlock = document.createElement("div");
+      authorBlock.className = "post-author";
       const author = document.createElement("strong");
-      author.textContent = safeText(userName || "משתמש");
+      author.textContent = userName(post.user) || "משתמש";
+      const authorInfo = document.createElement("div");
+      authorInfo.className = "post-author-info";
       const index = document.createElement("span");
       index.textContent = post.index ? "תגובה " + post.index : "הודעה ראשונה";
-      postMeta.append(author, index);
+      authorInfo.append(author, index);
+      authorBlock.append(createAvatar(post.user), authorInfo);
+      postMeta.append(authorBlock);
       const body = document.createElement("div");
       body.className = "post-body";
       body.textContent = htmlToText(post.content || post.rawContent || "");
@@ -550,12 +606,36 @@
     });
   }
 
+  function applyTheme(theme) {
+    if (!theme || typeof theme !== "object") return;
+    const root = document.documentElement;
+    if (theme.mode) root.style.colorScheme = theme.mode;
+    const colorNames = ["primary","onPrimary","primaryContainer","onPrimaryContainer","secondary","onSecondary","secondaryContainer","onSecondaryContainer","tertiary","onTertiary","tertiaryContainer","onTertiaryContainer","surface","onSurface","onSurfaceVariant","surfaceContainerLowest","surfaceContainerLow","surfaceContainer","surfaceContainerHigh","surfaceContainerHighest","error","onError","errorContainer","onErrorContainer","outline","outlineVariant","inverseSurface","onInverseSurface","inversePrimary","shadow","scrim","surfaceTint"];
+    if (theme.colorScheme) colorNames.forEach((key) => {
+      if (theme.colorScheme[key]) root.style.setProperty("--color-" + key.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()), theme.colorScheme[key]);
+    });
+    const surfaceNames = ["reader","panel","card","topBar","regionBorder","warning","onWarning","warningContainer","onWarningContainer"];
+    if (theme.surfaces) surfaceNames.forEach((key) => {
+      if (theme.surfaces[key]) root.style.setProperty("--surface-" + key.replace(/[A-Z]/g, (m) => "-" + m.toLowerCase()), theme.surfaces[key]);
+    });
+    if (theme.radius) root.style.setProperty("--radius", theme.radius + "px");
+    if (theme.spacing) Object.entries(theme.spacing).forEach(([key, value]) => root.style.setProperty("--space-" + key, value + "px"));
+    if (theme.density) {
+      if (theme.density.topBarHeight) root.style.setProperty("--top-bar-height", theme.density.topBarHeight + "px");
+      if (theme.density.fieldHeight) root.style.setProperty("--field-height", theme.density.fieldHeight + "px");
+    }
+    if (theme.typography) {
+      const font = theme.typography.uiFont || theme.typography.uiFontFamily;
+      if (font) root.style.setProperty("--font-ui", font);
+    }
+  }
+
   async function boot(payload) {
     if (state.booted) return;
     state.booted = true;
     await loadState();
     wireUi();
-    if (payload && payload.theme && payload.theme.mode) document.documentElement.style.colorScheme = payload.theme.mode;
+    if (payload && payload.theme) applyTheme(payload.theme);
     state.lastTick = activeNow() ? Date.now() : null;
     if (isBlocked()) return;
     if (!hostAvailable()) {
@@ -569,6 +649,7 @@
 
   if (hostAvailable() && typeof window.Otzaria.on === "function") {
     window.Otzaria.on("plugin.boot", boot);
+    window.Otzaria.on("theme.changed", applyTheme);
     window.Otzaria.on("plugin.resumed", () => {
       state.lastTick = activeNow() ? Date.now() : null;
       if (!isBlocked() && !$("forum-content").children.length) refreshCurrent();
