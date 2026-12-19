@@ -2,15 +2,17 @@
   "schemaVersion": 1,
   "id": "com.avtsye.forum-in-otzaria",
   "name": "פורום אוצריא",
-  "version": "0.2.1",
-  "description": "הצגת פורום אוצריא המקורי בתוך התוכנה עם מכסת זמן יומית.",
+  "version": "0.3.0",
+  "description": "ממשק פנימי לפורום אוצריא המקורי, עם מכסת זמן יומית.",
   "author": "אברהם mch",
   "homepage": "https://github.com/avtsye/forum-in-otzaria",
   "entrypoint": "index.html",
   "minAppVersion": "0.9.97",
   "sdkVersion": "1.x",
   "permissions": [
-    "network.access"
+    "network.access",
+    "plugin.storage.read",
+    "plugin.storage.write"
   ],
   "network": {
     "enabled": true,
