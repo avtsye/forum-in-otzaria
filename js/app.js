@@ -382,7 +382,7 @@
     if (typeof candidate !== "string" || !candidate.trim()) return "";
     try {
       const url = new URL(candidate.trim(), "https://otzaria.org/");
-      return url.protocol === "https:" && url.hostname === "otzaria.org" ? url.toString() : "";
+      return url.protocol === "https:" ? url.toString() : "";
     } catch (_) { return ""; }
   }
 
