@@ -377,12 +377,12 @@
 
   function avatarUrl(user) {
     if (!user || typeof user !== "object") return "";
-    let candidate = user.picture || user.avatar || user.uploadedpicture || user.profileImage || "";
-    if (!candidate || typeof candidate !== "string") return "";
+    let candidate = user.picture || user.avatar || user.uploadedpicture || user.profileImage || user.profileimage || user.userImage || "";
+    if (candidate && typeof candidate === "object") candidate = candidate.url || candidate.src || candidate.path || "";
+    if (typeof candidate !== "string" || !candidate.trim()) return "";
     try {
-      if (candidate.startsWith("/") && !candidate.startsWith("/forum/")) candidate = FORUM_BASE_URL + candidate;
-      const url = new URL(candidate, FORUM_BASE_URL + "/");
-      return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
+      const url = new URL(candidate.trim(), "https://otzaria.org/");
+      return url.protocol === "https:" && url.hostname === "otzaria.org" ? url.toString() : "";
     } catch (_) { return ""; }
   }
 
@@ -453,74 +453,20 @@
       });
       tools.append(picker);
     });
-    const uploadButton = makeButton("הוספת תמונה", "secondary-button", () => fileInput.click());
+    const uploadButton = makeButton("העלאת תמונה אינה נתמכת כרגע", "secondary-button", () => showStatus("העלאת תמונות תופעל לאחר שאוצריא תאפשר שליחת קבצים בינאריים לשרת NodeBB.", true));
+    uploadButton.disabled = true;
     const fileInput = document.createElement("input");
     fileInput.type = "file";
     fileInput.accept = "image/*";
     fileInput.hidden = true;
-    fileInput.addEventListener("change", async () => {
-      const file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      if (!/^image\/(png|jpeg|gif|webp|avif)$/i.test(file.type)) {
-        showStatus("אפשר להעלות תמונות בפורמטים PNG, JPEG, GIF, WebP או AVIF.", true);
-        fileInput.value = "";
-        return;
-      }
-      if (file.size > 8 * 1024 * 1024) {
-        showStatus("גודל התמונה חורג מ-8MB. נא לבחור תמונה קטנה יותר.", true);
-        fileInput.value = "";
-        return;
-      }
-      uploadButton.disabled = true;
-      uploadButton.textContent = "מעלה תמונה…";
-      try {
-        const uploaded = await uploadForumImage(file);
-        const images = uploaded.images || uploaded.files || [];
-        const first = images[0] || uploaded;
-        const url = safeMediaUrl(first.url || first.path || first.src);
-        if (!url) throw new Error("השרת לא החזיר כתובת תמונה תקינה.");
-        insertAtCursor(textarea, (textarea.value.trim() ? "\n" : "") + "![" + file.name.replace(/[\]\r\n]/g, "") + "](" + url + ")");
-        showStatus("התמונה הועלתה. היא תצורף לאחר שליחת ההודעה.", false);
-      } catch (error) {
-        showStatus("העלאת התמונה נכשלה: " + error.message, true);
-      } finally {
-        uploadButton.disabled = false;
-        uploadButton.textContent = "הוספת תמונה";
-        fileInput.value = "";
-      }
-    });
-    tools.append(emojiButton, uploadButton, fileInput);
+    tools.append(emojiButton, uploadButton);
     form.append(tools);
   }
 
-  async function uploadForumImage(file) {
-    if (!state.loggedInUser) throw new Error("יש להתחבר לפני העלאת תמונה.");
-    if (!state.csrfToken) {
-      const config = await requestJson("/api/config");
-      state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
-    }
-    if (!state.csrfToken) throw new Error("לא התקבל אסימון אבטחה מהפורום.");
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(new Error("לא ניתן לקרוא את קובץ התמונה."));
-      reader.readAsDataURL(file);
-    });
-    const base64 = dataUrl.split(",")[1] || "";
-    const binary = atob(base64);
-    const boundary = "----OtzariaForum" + Math.random().toString(16).slice(2);
-    const safeName = file.name.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 120) || "image";
-    const prefix = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"files[]\"; filename=\"" + safeName + "\"\r\nContent-Type: " + file.type + "\r\n\r\n";
-    const suffix = "\r\n--" + boundary + "--\r\n";
-    const response = await requestRaw("/api/post/upload", {
-      method: "POST",
-      headers: { "Content-Type": "multipart/form-data; boundary=" + boundary, "X-CSRF-Token": state.csrfToken },
-      body: prefix + binary + suffix
-    });
-    if (!response.ok) throw new Error("שרת הפורום החזיר HTTP " + response.status + ". ייתכן שהעלאת קבצים אינה מורשית בחשבון.");
-    const payload = JSON.parse(response.text);
-    return writeResponse(payload) || {};
+  async function uploadForumImage() {
+    throw new Error("גרסת ממשק הרשת של אוצריא מקבלת גוף טקסט בלבד, ולכן אינה יכולה להעביר קובץ תמונה בינארי לשרת NodeBB. נדרש עדכון SDK שמאפשר העלאת multipart בינארית; לא נשלחת תמונה פגומה.");
   }
+
 
   function createAvatar(user, size = "normal") {
     const wrapper = document.createElement("span");
