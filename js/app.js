@@ -22,7 +22,8 @@
     csrfToken: "",
     sessionCookies: new Map(),
     requestId: 0,
-    lastData: null
+    lastData: null,
+    unreadCount: null
   };
 
   function localDayKey(date = new Date()) {
@@ -243,6 +244,8 @@
     showStatus("התחברת בהצלחה לחשבון הפורום: " + (user.displayname || user.username || ""), false);
     $("login-dialog").close();
     $("login-password").value = "";
+    await refreshUnreadCount();
+    loadUnread();
     return user;
   }
 
@@ -326,8 +329,10 @@
       showStatus("היציאה מהשרת לא הושלמה, אך פרטי ההתחברות המקומיים נמחקו: " + error.message, true);
     }
     await clearSavedSession();
+    state.unreadCount = null;
+    updateUnreadBadge();
     showStatus("יצאת מחשבון הפורום.", false);
-    loadRecent();
+    loadCategories();
   }
 
   function normalizeTopics(data) {
@@ -425,6 +430,93 @@
     loadTopic(state.currentTopic);
   }
 
+  async function refreshUnreadCount() {
+    if (!state.loggedInUser) {
+      state.unreadCount = null;
+      updateUnreadBadge();
+      return null;
+    }
+    try {
+      const response = await requestRaw("/api/unread/total");
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const raw = response.text.trim();
+      let count = Number(raw);
+      if (!Number.isFinite(count)) {
+        try {
+          const parsed = JSON.parse(raw);
+          count = Number(parsed.count ?? parsed.unreadCount ?? parsed.total);
+        } catch (_) {}
+      }
+      if (!Number.isFinite(count) || count < 0) throw new Error("תשובת מונה לא תקינה");
+      state.unreadCount = Math.floor(count);
+      updateUnreadBadge();
+      return state.unreadCount;
+    } catch (error) {
+      console.warn("[פורום אוצריא] unread total", error);
+      return state.unreadCount;
+    }
+  }
+
+  function updateUnreadBadge() {
+    const badge = $("unread-count");
+    if (!badge) return;
+    badge.textContent = state.unreadCount === null ? "" : String(state.unreadCount);
+    badge.hidden = state.unreadCount === null || state.unreadCount === 0;
+    const tab = $("unread-tab");
+    if (tab) tab.setAttribute("aria-label", state.unreadCount === null ? "דיונים שלא נקראו" : "דיונים שלא נקראו: " + state.unreadCount);
+  }
+
+  async function loadUnread() {
+    if (!state.loggedInUser) {
+      showStatus("כדי לראות דיונים שלא נקראו יש להתחבר לחשבון הפורום.", false);
+      $("login-dialog").showModal();
+      return;
+    }
+    state.view = "unread";
+    updateTabs();
+    showStatus("");
+    setLoading("טוען דיונים שלא נקראו…");
+    const request = ++state.requestId;
+    try {
+      const [data] = await Promise.all([requestJson("/api/unread"), refreshUnreadCount()]);
+      if (request !== state.requestId) return;
+      state.lastData = data;
+      const topics = normalizeTopics(data);
+      const count = Number(data && (data.topicCount ?? data.pagination && data.pagination.topicCount));
+      if (Number.isFinite(count)) {
+        state.unreadCount = count;
+        updateUnreadBadge();
+      }
+      renderTopics(topics, "דיונים שלא נקראו", true);
+      $("connection-label").textContent = "מחובר לחשבון הפורום";
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus("לא ניתן לטעון את רשימת הדיונים שלא נקראו: " + error.message, true);
+      renderRetry("בדוק שההתחברות לחשבון עדיין בתוקף ונסה לרענן.");
+    }
+  }
+
+  async function markTopicRead(tid) {
+    if (!state.loggedInUser || !tid) return false;
+    try {
+      if (!state.csrfToken) {
+        const config = await requestJson("/api/config");
+        state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
+      }
+      if (!state.csrfToken) throw new Error("חסר אסימון אבטחה");
+      const response = await requestRaw("/api/v3/topics/" + encodeURIComponent(tid) + "/read", {
+        method: "PUT",
+        headers: { "X-CSRF-Token": state.csrfToken, "Content-Type": "application/json" }
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      await refreshUnreadCount();
+      return true;
+    } catch (error) {
+      showStatus("הדיון נפתח, אך שרת הפורום לא אישר עדכון מצב הקריאה. " + error.message, true);
+      return false;
+    }
+  }
+
   async function loadRecent() {
     state.view = "recent";
     updateTabs();
@@ -476,6 +568,7 @@
       if (request !== state.requestId) return;
       renderTopic(data, topic);
       $("connection-label").textContent = "דיון מהפורום המקורי";
+      if (state.loggedInUser) await markTopicRead(topic.tid);
     } catch (error) {
       if (request !== state.requestId) return;
       showStatus(error.message, true);
@@ -857,6 +950,7 @@
   }
 
   function updateTabs() {
+    if ($("unread-tab")) $("unread-tab").classList.toggle("active", state.view === "unread");
     $("recent-tab").classList.toggle("active", state.view === "recent");
     $("categories-tab").classList.toggle("active", state.view === "categories");
     if ($("guides-tab")) $("guides-tab").classList.toggle("active", state.view === "guides");
@@ -873,7 +967,7 @@
     $("forum-content").replaceChildren(wrapper);
   }
 
-  function renderTopics(topics, title) {
+  function renderTopics(topics, title, unreadOnly = false) {
     const container = document.createElement("div");
     container.append(sectionHeading(title, "הנתונים נטענים ישירות מהפורום המקורי."));
     const list = document.createElement("div");
@@ -887,7 +981,7 @@
     topics.forEach((topic) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "topic-card";
+      button.className = "topic-card" + (topic.unread ? " topic-unread" : " topic-read");
       const authorUser = topic.user || topic.teaser && topic.teaser.user || topic.lastpost && topic.lastpost.user || {};
       const authorRow = document.createElement("span");
       authorRow.className = "topic-author-row";
@@ -901,11 +995,19 @@
       const titleNode = document.createElement("span");
       titleNode.className = "topic-title";
       titleNode.textContent = safeText(topic.title || topic.titleRaw || "דיון ללא כותרת");
+      if (topic.unread || unreadOnly) {
+        const unreadMark = document.createElement("span");
+        unreadMark.className = "topic-unread-mark";
+        unreadMark.textContent = "לא נקרא";
+        titleNode.append(unreadMark);
+      }
       const meta = document.createElement("span");
       meta.className = "topic-meta";
       const category = topic.category && (topic.category.name || topic.category);
       const replies = topic.postcount !== undefined ? Math.max(0, Number(topic.postcount) - 1) + " תגובות" : "";
-      [category, replies].filter(Boolean).forEach((value) => {
+      const views = topic.viewcount !== undefined ? Number(topic.viewcount).toLocaleString("he-IL") + " צפיות" : "";
+      const votes = topic.votes !== undefined ? Number(topic.votes).toLocaleString("he-IL") + " הצבעות" : "";
+      [category, replies, views, votes].filter(Boolean).forEach((value) => {
         const item = document.createElement("span");
         item.textContent = safeText(value);
         meta.append(item);
@@ -1028,6 +1130,7 @@
     const container = document.createElement("div");
     const back = makeButton("חזרה לרשימה", "secondary-button back-button", () => {
       if (state.returnView === "categories") loadCategories();
+      else if (state.returnView === "unread") loadUnread();
       else loadRecent();
     });
     container.append(back);
@@ -1122,6 +1225,7 @@
 
   function refreshCurrent() {
     if (isBlocked()) return;
+    if (state.view === "unread") return loadUnread();
     if (state.view === "categories") return loadCategories();
     if (state.view === "users") return loadUsers($("search-input").value);
     if (state.view === "popular") return loadPopular();
@@ -1145,6 +1249,7 @@
     $("settings-button").addEventListener("click", openSettings);
     $("blocked-settings").addEventListener("click", openSettings);
     $("refresh-button").addEventListener("click", refreshCurrent);
+    if ($("unread-tab")) $("unread-tab").addEventListener("click", loadUnread);
     $("recent-tab").addEventListener("click", loadRecent);
     $("categories-tab").addEventListener("click", loadCategories);
     if ($("guides-tab")) $("guides-tab").addEventListener("click", () => loadCategory(13, "guides", "מדריכים"));
@@ -1229,7 +1334,12 @@
       renderRetry("החיבור לפורום זמין מתוך אוצריא בלבד.");
       return;
     }
-    loadCategories();
+    if (state.loggedInUser) {
+      await refreshUnreadCount();
+      loadUnread();
+    } else {
+      loadCategories();
+    }
   }
 
   if (hostAvailable() && typeof window.Otzaria.on === "function") {
