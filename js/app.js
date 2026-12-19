@@ -460,7 +460,7 @@
         flushParagraph(); closeList();
         const headers = splitTableRow(line);
         const alignments = splitTableRow(lines[lineIndex + 1]).map(cell =>
-          cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "left" : cell.startsWith(":") ? "right" : ""
+          cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.startsWith(":") ? "left" : cell.endsWith(":") ? "right" : ""
         );
         const headerCells = headers.map((cell, index) =>
           "<th" + (alignments[index] ? ' data-align="' + alignments[index] + '"' : "") + ">" + markdownInline(cell) + "</th>"
