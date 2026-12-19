@@ -197,3 +197,12 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .category-card{min-height:78px}
 .topic-list{border-top:1px solid var(--color-outline-variant)}
 .topic-card{border-radius:0;border-inline:0;border-top:0;background:transparent}
+
+
+/* NodeBB unread-topic state and count */
+.tab-count{display:inline-grid;place-items:center;min-width:1.5em;padding:0.1em 0.4em;margin-inline-start:0.25em;border-radius:var(--radius-pill,var(--radius));background:var(--color-primary);color:var(--color-on-primary);font-size:var(--text-meta,12px);font-weight:700;line-height:1.4}
+.tab-count[hidden]{display:none}
+.topic-unread{background:var(--color-surface-container-low)}
+.topic-unread .topic-title{font-weight:750}
+.topic-read .topic-title{font-weight:500}
+.topic-unread-mark{display:inline-flex;align-items:center;margin-inline-start:var(--space-xs,4px);padding:0 var(--space-xs,4px);border-radius:var(--radius-sm,var(--radius));background:var(--color-primary-container);color:var(--color-on-primary-container);font-size:var(--text-meta,11px);font-weight:600;white-space:nowrap}
