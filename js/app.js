@@ -285,7 +285,7 @@
     setLoading("טוען את הדיון…");
     const request = ++state.requestId;
     try {
-      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug));
+      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/1");
       if (request !== state.requestId) return;
       renderTopic(data, topic);
       $("connection-label").textContent = "דיון מהפורום המקורי";
