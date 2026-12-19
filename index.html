@@ -10,43 +10,64 @@
 <body>
   <div class="app-shell">
     <header class="topbar">
-      <div class="brand"><span class="brand-mark" aria-hidden="true">א</span><div><strong>פורום אוצריא</strong><small id="connection-label">הפורום המקורי בתוך אוצריא</small></div></div>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">א</span>
+        <div><strong>פורום אוצריא</strong><small id="connection-label">מתחבר לפורום המקורי…</small></div>
+      </div>
       <div class="top-actions">
-        <span class="quota-compact" id="quota-compact">30 דק׳ נותרו</span>
-        <button class="icon-button" id="refresh-button" title="רענון הפורום" aria-label="רענון הפורום">↻</button>
-        <button class="icon-button" id="settings-button" title="הגדרות מכסת זמן" aria-label="הגדרות מכסת זמן">⚙</button>
+        <span class="quota-compact" id="quota-compact">30 דקות נותרו</span>
+        <button class="icon-button" id="refresh-button" type="button" title="רענון" aria-label="רענון">↻</button>
+        <button class="icon-button" id="settings-button" type="button" title="הגדרות מכסת זמן" aria-label="הגדרות מכסת זמן">⚙</button>
       </div>
     </header>
+
     <main class="forum-stage">
-      <iframe id="forum-frame"
-        src="about:blank"
-        data-paused="true"
-        title="פורום אוצריא"
-        referrerpolicy="strict-origin-when-cross-origin"
-        allow="clipboard-read; clipboard-write; fullscreen"
-        allowfullscreen></iframe>
+      <section class="forum-toolbar" aria-label="ניווט בפורום">
+        <div class="view-tabs">
+          <button class="tab-button active" id="recent-tab" type="button">דיונים אחרונים</button>
+          <button class="tab-button" id="categories-tab" type="button">קטגוריות</button>
+        </div>
+        <form class="search-form" id="search-form" role="search">
+          <input id="search-input" type="search" placeholder="חיפוש בפורום…" aria-label="חיפוש בפורום">
+          <button class="secondary-button" type="submit">חיפוש</button>
+        </form>
+      </section>
+
+      <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
+      <section id="forum-content" class="forum-content" aria-live="polite">
+        <div class="loading-state">טוען את הדיונים האחרונים…</div>
+      </section>
+
       <section id="blocked-overlay" class="blocked-overlay" hidden>
         <div class="blocked-card">
           <div class="blocked-icon" aria-hidden="true">◷</div>
           <h1>מכסת השימוש היומית הסתיימה</h1>
-          <p>הגישה לפורום תתחדש ביום הבא. אפשר לשנות את המכסה בהגדרות.</p>
-          <button class="primary-button" id="blocked-settings">שינוי מכסת הזמן</button>
+          <p>הגישה לפורום דרך התוסף תתחדש ביום הבא. אפשר לשנות את המכסה בהגדרות.</p>
+          <button class="primary-button" id="blocked-settings" type="button">שינוי מכסת הזמן</button>
         </div>
       </section>
     </main>
+
     <footer class="usage-bar">
       <div class="usage-label"><span>זמן שימוש היום</span><strong id="time-used">0 דקות</strong></div>
       <div class="progress-track" role="progressbar" aria-label="ניצול המכסה היומית" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track"><div id="time-progress" class="progress-fill"></div></div>
       <div class="usage-remaining" id="time-remaining">נותרו 30 דקות</div>
     </footer>
   </div>
+
   <dialog id="settings-dialog" class="settings-dialog">
     <form method="dialog" id="settings-form">
-      <div class="dialog-heading"><div><h2>מכסת זמן יומית</h2><p>ההגבלה חלה על השימוש בפורום בלבד.</p></div><button class="icon-button" value="cancel" aria-label="סגירה">×</button></div>
+      <div class="dialog-heading">
+        <div><h2>מכסת זמן יומית</h2><p>ההגבלה חלה על השימוש בפורום בלבד.</p></div>
+        <button class="icon-button" value="cancel" aria-label="סגירה">×</button>
+      </div>
       <label for="daily-limit">מכסה יומית בדקות</label>
       <input id="daily-limit" type="number" min="1" max="1440" step="1" value="30" required>
       <p class="field-help">אפשר לבחור מכסה אישית. אין הפסקה כפויה כל 15 דקות.</p>
-      <div class="dialog-actions"><button class="secondary-button" value="cancel">ביטול</button><button class="primary-button" id="save-settings" value="default">שמירה</button></div>
+      <div class="dialog-actions">
+        <button class="secondary-button" value="cancel">ביטול</button>
+        <button class="primary-button" id="save-settings" value="default">שמירה</button>
+      </div>
     </form>
   </dialog>
   <script src="js/app.js"></script>
