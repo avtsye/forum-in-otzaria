@@ -23,7 +23,8 @@
     sessionCookies: new Map(),
     requestId: 0,
     lastData: null,
-    unreadCount: null
+    unreadCount: null,
+    currentChatRoom: null
   };
 
   function localDayKey(date = new Date()) {
@@ -212,6 +213,28 @@
     if (!response.ok) throw new Error("שרת הפורום החזיר שגיאת HTTP " + response.status);
     try { return JSON.parse(response.text); }
     catch (_) { throw new Error("שרת הפורום לא החזיר נתוני JSON תקינים. ייתכן שהכתובת השתנתה או שנדרשת גישה אחרת."); }
+  }
+
+  function writeResponse(data) {
+    if (data && data.status && data.status.code && data.status.code !== "ok") {
+      throw new Error(data.status.message || data.status.code || "הפעולה נדחתה על ידי הפורום.");
+    }
+    return data && Object.prototype.hasOwnProperty.call(data, "response") ? data.response : data;
+  }
+
+  async function writeJson(path, method, body) {
+    if (!state.loggedInUser) throw new Error("יש להתחבר לחשבון הפורום לפני ביצוע פעולה זו.");
+    if (!state.csrfToken) {
+      const config = await requestJson("/api/config");
+      state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
+    }
+    if (!state.csrfToken) throw new Error("לא התקבל אסימון אבטחה מהפורום.");
+    const data = await requestJson(path, {
+      method,
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
+      body: JSON.stringify(body || {})
+    });
+    return writeResponse(data);
   }
 
   async function loginToForum(username, password) {
@@ -717,6 +740,9 @@
     actions.className = "topic-actions";
     actions.append(makeButton("דיונים של המשתמש", "secondary-button", () => loadUserActivity(user.userslug, "topics")));
     actions.append(makeButton("הודעות של המשתמש", "secondary-button", () => loadUserActivity(user.userslug, "posts")));
+    if (state.loggedInUser && Number(user.uid) && Number(user.uid) !== Number(state.loggedInUser.uid)) {
+      actions.append(makeButton("פתיחת צ׳אט פרטי", "primary-button", () => startChatWithUser(user)));
+    }
     actions.append(makeButton("פתיחת פרופיל באתר", "secondary-button", () => openExternal("/user/" + encodeURIComponent(user.userslug || user.username))));
     container.append(actions);
     $("forum-content").replaceChildren(container);
@@ -949,8 +975,160 @@
     }
   }
 
+  async function loadChats() {
+    if (!state.loggedInUser) {
+      $("login-dialog").showModal();
+      showStatus("יש להתחבר כדי להשתמש בצ׳אטים הפרטיים.", false);
+      return;
+    }
+    state.view = "chats";
+    updateTabs();
+    showStatus("");
+    setLoading("טוען שיחות פרטיות…");
+    const request = ++state.requestId;
+    try {
+      const raw = await requestJson("/api/v3/chats/?perPage=50");
+      if (request !== state.requestId) return;
+      const data = writeResponse(raw);
+      const rooms = Array.isArray(data) ? data : data.rooms || data.chats || data.results || [];
+      renderChats(rooms);
+      $("connection-label").textContent = "השיחות הפרטיות בחשבון שלך";
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus("לא ניתן לטעון את הצ׳אטים: " + error.message, true);
+      renderRetry("בדוק שהחשבון מחובר ושמערכת הצ׳אט זמינה בפורום.");
+    }
+  }
+
+  function renderChats(rooms) {
+    const container = document.createElement("div");
+    container.append(sectionHeading("צ׳אטים פרטיים", "השיחות מסונכרנות עם חשבון הפורום המקורי."));
+    const list = document.createElement("div");
+    list.className = "chat-room-list";
+    if (!rooms.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "עדיין אין שיחות להצגה. אפשר לפתוח שיחה מתוך פרופיל של משתמש.";
+      list.append(empty);
+    }
+    rooms.forEach((room) => {
+      const id = room.roomId || room.id;
+      if (!id) return;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "chat-room-card" + (room.unread ? " chat-room-unread" : "");
+      const title = document.createElement("strong");
+      title.textContent = safeText(room.roomName || room.usernames || (room.users || []).map(userName).filter(Boolean).join(", ") || "שיחה פרטית");
+      const preview = document.createElement("span");
+      preview.textContent = htmlToText(room.teaser && room.teaser.content || room.lastMessage && room.lastMessage.content || "פתיחת השיחה");
+      const meta = document.createElement("span");
+      meta.className = "chat-room-meta";
+      meta.textContent = room.unread ? "הודעות שלא נקראו" : Number(room.messageCount || 0).toLocaleString("he-IL") + " הודעות";
+      button.append(title, preview, meta);
+      button.addEventListener("click", () => openChatRoom(id));
+      list.append(button);
+    });
+    container.append(list);
+    $("forum-content").replaceChildren(container);
+  }
+
+  async function startChatWithUser(user) {
+    if (!state.loggedInUser) { $("login-dialog").showModal(); return; }
+    const uid = Number(user && user.uid);
+    if (!Number.isFinite(uid) || uid <= 0 || uid === Number(state.loggedInUser.uid)) {
+      showStatus("לא נמצא מזהה משתמש תקין לפתיחת שיחה.", true);
+      return;
+    }
+    try {
+      const result = await writeJson("/api/v3/chats/", "POST", { uids: [uid] });
+      const roomId = result.roomId || result.id || result.room && result.room.roomId;
+      if (!roomId) throw new Error("השרת לא החזיר מזהה שיחה.");
+      await openChatRoom(roomId);
+    } catch (error) {
+      showStatus("לא ניתן לפתוח צ׳אט עם המשתמש: " + error.message, true);
+    }
+  }
+
+  async function openChatRoom(roomId) {
+    if (!state.loggedInUser) { $("login-dialog").showModal(); return; }
+    state.view = "chat-room";
+    state.currentChatRoom = String(roomId);
+    updateTabs();
+    showStatus("");
+    setLoading("טוען הודעות…");
+    const request = ++state.requestId;
+    try {
+      const [roomRaw, messagesRaw] = await Promise.all([
+        requestJson("/api/v3/chats/" + encodeURIComponent(roomId)),
+        requestJson("/api/v3/chats/" + encodeURIComponent(roomId) + "/messages?start=0")
+      ]);
+      if (request !== state.requestId) return;
+      const room = writeResponse(roomRaw) || {};
+      const messageData = writeResponse(messagesRaw) || {};
+      const messages = Array.isArray(messageData) ? messageData : messageData.messages || room.messages || [];
+      renderChatRoom(room, messages);
+    } catch (error) {
+      if (request !== state.requestId) return;
+      showStatus("לא ניתן לטעון את השיחה: " + error.message, true);
+      renderRetry("נסה לרענן את השיחה. ייתכן שאין לחשבון הרשאה לחדר זה.");
+    }
+  }
+
+  function renderChatRoom(room, messages) {
+    const container = document.createElement("div");
+    container.append(makeButton("חזרה לשיחות", "secondary-button back-button", loadChats));
+    container.append(sectionHeading(room.usernames || room.roomName || "שיחה פרטית", "הודעות פרטיות בחשבון הפורום."));
+    const list = document.createElement("div");
+    list.className = "chat-message-list";
+    messages.forEach((message) => {
+      const item = document.createElement("article");
+      item.className = "chat-message" + (Number(message.fromuid) === Number(state.loggedInUser.uid) ? " chat-message-self" : "");
+      const meta = document.createElement("div");
+      meta.className = "chat-message-meta";
+      meta.append(createAvatar(message.fromUser || {}, "small"));
+      const author = document.createElement("strong");
+      author.textContent = userName(message.fromUser) || "משתמש";
+      const date = document.createElement("time");
+      const timestamp = Number(message.timestamp);
+      date.textContent = Number.isFinite(timestamp) && timestamp > 0 ? new Date(timestamp).toLocaleString("he-IL") : "";
+      meta.append(author, date);
+      const body = document.createElement("div");
+      body.className = "chat-message-body";
+      body.textContent = htmlToText(message.content || message.message || "");
+      item.append(meta, body);
+      list.append(item);
+    });
+    if (!messages.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "אין עדיין הודעות בשיחה. אפשר לשלוח את ההודעה הראשונה."; list.append(empty);
+    }
+    container.append(list);
+    if (room.canReply === false) {
+      const hint = document.createElement("p"); hint.className = "empty-state"; hint.textContent = "לא ניתן לשלוח הודעות בחדר זה."; container.append(hint);
+    } else {
+      const form = document.createElement("form"); form.className = "chat-compose-form";
+      const input = document.createElement("textarea"); input.rows = 2; input.maxLength = Number(room.maximumChatMessageLength || 2000); input.required = true; input.placeholder = "כתיבת הודעה…";
+      const submit = document.createElement("button"); submit.type = "submit"; submit.className = "primary-button"; submit.textContent = "שליחה";
+      form.append(input, submit);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault(); const message = input.value.trim(); if (!message) return;
+        submit.disabled = true; submit.textContent = "שולח…";
+        try {
+          await writeJson("/api/v3/chats/" + encodeURIComponent(state.currentChatRoom), "POST", { message });
+          await openChatRoom(state.currentChatRoom);
+        } catch (error) {
+          showStatus("לא ניתן לשלוח הודעה: " + error.message, true); submit.disabled = false; submit.textContent = "שליחה";
+        }
+      });
+      container.append(form);
+    }
+    $("forum-content").replaceChildren(container);
+  }
+
   function updateTabs() {
     if ($("unread-tab")) $("unread-tab").classList.toggle("active", state.view === "unread");
+    if ($("chats-tab")) $("chats-tab").classList.toggle("active", state.view === "chats" || state.view === "chat-room");
     $("recent-tab").classList.toggle("active", state.view === "recent");
     $("categories-tab").classList.toggle("active", state.view === "categories");
     if ($("guides-tab")) $("guides-tab").classList.toggle("active", state.view === "guides");
@@ -1184,6 +1362,53 @@
     actions.className = "topic-actions";
     actions.append(makeButton("פתיחה באתר הפורום", "secondary-button", () => openExternal("/topic/" + (topic.tid || fallback.tid) + "/" + (topic.slug || fallback.slug))));
     container.append(actions);
+
+    const replySection = document.createElement("section");
+    replySection.className = "reply-composer";
+    const replyHeading = document.createElement("h2");
+    replyHeading.textContent = "כתיבת תגובה";
+    replySection.append(replyHeading);
+    if (!state.loggedInUser) {
+      const hint = document.createElement("p");
+      hint.textContent = "כדי להגיב לדיון יש להתחבר לחשבון הפורום.";
+      replySection.append(hint, makeButton("כניסה לחשבון", "primary-button", () => $("login-dialog").showModal()));
+    } else if (topic.locked || topic.closed || topic.canReply === false) {
+      const hint = document.createElement("p");
+      hint.textContent = "לא ניתן להוסיף תגובה לדיון זה לפי הגדרות הפורום.";
+      replySection.append(hint);
+    } else {
+      const form = document.createElement("form");
+      form.className = "reply-form";
+      const textarea = document.createElement("textarea");
+      textarea.name = "content";
+      textarea.rows = 4;
+      textarea.maxLength = 20000;
+      textarea.required = true;
+      textarea.placeholder = "כתיבת תגובה…";
+      const submit = document.createElement("button");
+      submit.type = "submit";
+      submit.className = "primary-button";
+      submit.textContent = "שליחת תגובה";
+      form.append(textarea, submit);
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const content = textarea.value.trim();
+        if (!content) return;
+        submit.disabled = true;
+        submit.textContent = "שולח…";
+        try {
+          await writeJson("/api/v3/topics/" + encodeURIComponent(topic.tid || fallback.tid), "POST", { content });
+          showStatus("התגובה נשלחה בהצלחה.", false);
+          await loadTopic(fallback);
+        } catch (error) {
+          showStatus("לא ניתן לשלוח את התגובה: " + error.message, true);
+          submit.disabled = false;
+          submit.textContent = "שליחת תגובה";
+        }
+      });
+      replySection.append(form);
+    }
+    container.append(replySection);
     $("forum-content").replaceChildren(container);
   }
 
@@ -1226,6 +1451,8 @@
   function refreshCurrent() {
     if (isBlocked()) return;
     if (state.view === "unread") return loadUnread();
+    if (state.view === "chats") return loadChats();
+    if (state.view === "chat-room" && state.currentChatRoom) return openChatRoom(state.currentChatRoom);
     if (state.view === "categories") return loadCategories();
     if (state.view === "users") return loadUsers($("search-input").value);
     if (state.view === "popular") return loadPopular();
@@ -1250,6 +1477,7 @@
     $("blocked-settings").addEventListener("click", openSettings);
     $("refresh-button").addEventListener("click", refreshCurrent);
     if ($("unread-tab")) $("unread-tab").addEventListener("click", loadUnread);
+    if ($("chats-tab")) $("chats-tab").addEventListener("click", loadChats);
     $("recent-tab").addEventListener("click", loadRecent);
     $("categories-tab").addEventListener("click", loadCategories);
     if ($("guides-tab")) $("guides-tab").addEventListener("click", () => loadCategory(13, "guides", "מדריכים"));
