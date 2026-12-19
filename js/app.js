@@ -16,6 +16,7 @@
     returnView: "recent",
     currentTopic: null,
     currentUser: null,
+    currentTag: null,
     loggedInUser: null,
     csrfToken: "",
     sessionCookies: new Map(),
@@ -569,6 +570,43 @@
     $("forum-content").replaceChildren(container);
   }
 
+  function renderUserPosts(data, userslug) {
+    const posts = Array.isArray(data.posts) ? data.posts : Array.isArray(data) ? data : [];
+    const container = document.createElement("div");
+    container.append(sectionHeading("הודעות של " + userslug, posts.length + " הודעות בעמוד זה"));
+    const list = document.createElement("div");
+    list.className = "post-list";
+    posts.forEach((post) => {
+      const card = document.createElement("article");
+      card.className = "post-card";
+      const meta = document.createElement("div");
+      meta.className = "post-meta";
+      const author = post.user || { username: userslug };
+      meta.append(createAvatar(author, "small"));
+      const authorName = document.createElement("strong");
+      authorName.textContent = userName(author) || userslug;
+      meta.append(authorName);
+      const body = document.createElement("div");
+      body.className = "post-body";
+      body.textContent = htmlToText(post.content || post.rawContent || post.teaser || "");
+      card.append(meta, body);
+      const tid = post.tid || post.topic && post.topic.tid;
+      if (tid) {
+        const open = makeButton("פתיחת הדיון", "secondary-button", () => openTopic(post.topic || { tid, title: post.topicTitle || "דיון" }));
+        card.append(open);
+      }
+      list.append(card);
+    });
+    if (!posts.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = "לא נמצאו הודעות להצגה.";
+      list.append(empty);
+    }
+    container.append(list);
+    $("forum-content").replaceChildren(container);
+  }
+
   async function loadUserActivity(userslug, kind) {
     if (!userslug) return;
     state.view = "user-activity";
@@ -579,7 +617,7 @@
       const data = await requestJson("/api/user/" + encodeURIComponent(userslug) + "/" + kind);
       if (request !== state.requestId) return;
       if (kind === "topics") renderTopics(normalizeTopics(data), "דיונים של " + userslug);
-      else renderSearchResults(data, "הודעות של " + userslug);
+      else renderUserPosts(data, userslug);
     } catch (error) {
       if (request !== state.requestId) return;
       showStatus(error.message, true);
@@ -644,6 +682,7 @@
 
   async function loadTagTopics(tag) {
     if (!tag) return;
+    state.currentTag = tag;
     state.view = "tag";
     showStatus("");
     setLoading("טוען דיונים לפי תגית…");
@@ -980,6 +1019,7 @@
     if (state.view === "users") return loadUsers($("search-input").value);
     if (state.view === "popular") return loadPopular();
     if (state.view === "tags") return loadTags();
+    if (state.view === "tag" && state.currentTag) return loadTagTopics(state.currentTag);
     if (state.view === "groups") return loadGroups();
     if (state.view === "notifications") return loadNotifications();
     if (state.view === "user" && state.currentUser) return loadUserProfile(state.currentUser);
