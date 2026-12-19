@@ -44,7 +44,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .section-heading h1{margin:0;font-size:var(--text-title,18px);font-weight:700}
 .section-heading p{margin:4px 0 0;color:var(--muted);font-size:var(--text-meta,12px)}
 .topic-list,.category-list,.post-list{display:flex;flex-direction:column;gap:var(--space-sm,8px)}
-.topic-card,.category-card,.post-card{width:100%;min-height:var(--tap-target,40px);padding:var(--space-smd,12px);border:1px solid var(--line);border-radius:var(--radius);background:var(--card);text-align:right}
+.topic-card,.category-card,.post-card{width:100%;min-height:var(--tap-target,40px);padding:var(--space-smd,12px);border:1px solid var(--line);border-radius:var(--radius);background:var(--card);text-align:right};scroll-margin-block:var(--space-md,16px)
 .topic-card{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--space-smd,12px);transition:background var(--motion-fast,150ms)}
 .topic-card:hover,.category-card:hover{background:var(--color-surface-container-high)}
 .topic-card-main{min-width:0;display:flex;flex-direction:column;gap:var(--space-2xs,2px)}
@@ -104,6 +104,9 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .post-author-info strong{font-size:var(--text-body-sm,14px);color:var(--color-on-surface)}
 .post-author-info span{font-size:var(--text-meta,12px);color:var(--muted)}
 .post-body{margin-top:var(--space-sm,8px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--text-body-sm,14px)}
+.post-actions{display:flex;justify-content:flex-start;gap:var(--space-xs,4px);margin-top:var(--space-sm,8px);padding-top:var(--space-xs,4px);border-top:1px solid var(--line)}
+.post-quote-button{min-height:32px;padding-inline:var(--space-md,12px);font-size:var(--text-meta,12px)}
+.post-new-target{outline:2px solid var(--color-primary);outline-offset:2px;background:var(--color-primary-container)}
 .post-body p{margin:0 0 var(--space-sm,8px)}
 .post-body p:last-child{margin-bottom:0}
 .post-body a{color:var(--color-primary)}
