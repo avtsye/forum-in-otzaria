@@ -203,9 +203,10 @@
 
   function avatarUrl(user) {
     if (!user || typeof user !== "object") return "";
-    const candidate = user.picture || user.avatar || user.uploadedpicture || user.profileImage || "";
+    let candidate = user.picture || user.avatar || user.uploadedpicture || user.profileImage || "";
     if (!candidate || typeof candidate !== "string") return "";
     try {
+      if (candidate.startsWith("/") && !candidate.startsWith("/forum/")) candidate = FORUM_BASE_URL + candidate;
       const url = new URL(candidate, FORUM_BASE_URL + "/");
       return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : "";
     } catch (_) { return ""; }
@@ -387,7 +388,6 @@
       const authorUser = topic.user || topic.teaser && topic.teaser.user || topic.lastpost && topic.lastpost.user || {};
       const authorRow = document.createElement("div");
       authorRow.className = "topic-author-row";
-      authorRow.append(createAvatar(authorUser, "small"));
       const authorName = document.createElement("span");
       authorName.className = "topic-author-name";
       authorName.textContent = userName(authorUser) || "משתמש הפורום";
