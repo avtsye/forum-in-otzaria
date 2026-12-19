@@ -658,9 +658,9 @@
       list.className = "tag-list";
       tags.forEach((tag) => {
         const button = makeButton("# " + safeText(tag.value || tag.name || tag.label), "tag-button", () => loadTagTopics(tag.value || tag.name || tag.label));
-        if (tag.topic_count !== undefined || tag.count !== undefined) {
+        if (tag.score !== undefined || tag.topic_count !== undefined || tag.count !== undefined) {
           const count = document.createElement("span");
-          count.textContent = String(tag.topic_count || tag.count || "");
+          count.textContent = String(tag.score || tag.topic_count || tag.count || "");
           button.append(count);
         }
         list.append(button);
@@ -800,7 +800,7 @@
     $("recent-tab").classList.toggle("active", state.view === "recent");
     $("categories-tab").classList.toggle("active", state.view === "categories");
     $("users-tab").classList.toggle("active", state.view === "users" || state.view === "user" || state.view === "user-activity");
-    ["popular","tags","groups","notifications"].forEach((name) => $(name + "-tab").classList.toggle("active", state.view === name));
+    ["popular","tags","groups","notifications"].forEach((name) => $(name + "-tab").classList.toggle("active", state.view === name || (name === "tags" && state.view === "tag")));
   }
 
   function renderRetry(message) {
