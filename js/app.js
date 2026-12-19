@@ -595,7 +595,7 @@
       return;
     }
     state.returnView = state.view === "topic" ? state.returnView : state.view;
-    const teaserIndex = Number(topic.teaser && topic.teaser.index || topic.index || 0);
+    const teaserIndex = Number(topic.teaser && topic.teaser.index || topic.index || topic.postcount || 0);
     state.currentTopic = { tid: String(tid), slug: topicSlug(topic), title: safeText(topic.titleRaw || topic.title || topic.name), targetIndex: Number.isFinite(teaserIndex) && teaserIndex > 1 ? teaserIndex : 0 };
     loadTopic(state.currentTopic);
   }
@@ -1565,7 +1565,7 @@
     }
     container.append(replySection);
     $("forum-content").replaceChildren(container);
-    const requestedIndex = Number(fallback && fallback.targetIndex || topic.teaser && topic.teaser.index || topic.postIndex || 0);
+    const requestedIndex = Number(fallback && fallback.targetIndex || topic.teaser && topic.teaser.index || topic.postIndex || topic.postcount || 0);
     if (requestedIndex > 1) {
       requestAnimationFrame(() => {
         const content = $("forum-content");
@@ -1598,7 +1598,7 @@
     });
     state.returnView = state.view === "topic" ? state.returnView : state.view;
     if (parts[0] === "topic" && parts[1] && /^\d+$/.test(parts[1])) {
-      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מהתראה" };
+      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מהתראה", targetIndex: Number(parts[3] || 0) };
       state.currentTopic = topic;
       return loadTopic(topic);
     }
