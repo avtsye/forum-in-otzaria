@@ -168,3 +168,21 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .topic-header{border-bottom:1px solid var(--color-outline-variant);padding:var(--space-md,16px) 0}
 .topic-header h1{font-size:var(--text-headline,22px);font-weight:650}
 @media(max-width:600px){.topic-card{grid-template-columns:32px minmax(0,1fr);padding:var(--space-md,16px) 0}.topic-card .user-avatar{width:32px;height:32px}.topic-author-row{grid-column:2;grid-row:auto}.topic-excerpt{grid-column:2}}
+
+/* Forum homepage layout, following the live Otzaria NodeBB category index */
+.forum-stage{background:var(--color-surface)}
+.forum-toolbar{background:var(--color-surface-container-low);border-bottom:1px solid var(--color-outline-variant)}
+.view-tabs{gap:0;border-bottom:1px solid var(--color-outline-variant)}
+.tab-button{border:0;border-radius:0;background:transparent;padding-inline:var(--space-md,16px);min-height:44px;color:var(--color-on-surface-variant)}
+.tab-button.active{color:var(--color-primary);border-bottom:2px solid var(--color-primary);background:transparent}
+.forum-content{width:min(100%,1100px);margin-inline:auto;padding:var(--space-md,16px);overflow:auto}
+.category-list{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--color-outline-variant)}
+.category-card{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-xs,4px) var(--space-md,16px);align-items:center;width:100%;padding:var(--space-md,16px);text-align:right;border:0;border-bottom:1px solid var(--color-outline-variant);border-radius:0;background:transparent;cursor:pointer}
+.category-card:hover{background:var(--color-surface-container-low)}
+.category-name{grid-column:1;font-size:var(--text-title,18px);font-weight:650;color:var(--color-primary);line-height:1.4}
+.category-description{grid-column:1;color:var(--color-on-surface-variant);font-size:var(--text-body,14px);line-height:1.5}
+.category-stats{grid-column:2;grid-row:1/3;color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);white-space:nowrap}
+.category-latest{grid-column:1/-1;color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.category-children{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:var(--space-xs,4px)}
+.logout-button{min-height:var(--tap-target,40px)}
+@media(max-width:600px){.forum-content{padding:var(--space-sm,8px)}.category-card{padding:var(--space-md,16px) var(--space-sm,8px)}.category-stats{font-size:var(--text-meta,11px)}}
