@@ -206,3 +206,20 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .topic-unread .topic-title{font-weight:750}
 .topic-read .topic-title{font-weight:500}
 .topic-unread-mark{display:inline-flex;align-items:center;margin-inline-start:var(--space-xs,4px);padding:0 var(--space-xs,4px);border-radius:var(--radius-sm,var(--radius));background:var(--color-primary-container);color:var(--color-on-primary-container);font-size:var(--text-meta,11px);font-weight:600;white-space:nowrap}
+
+
+/* Replies and private chats */
+.reply-composer,.chat-compose-form{display:grid;gap:var(--space-md,12px);margin-block:var(--space-lg,20px);padding:var(--space-lg,20px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface-container-low)}
+.reply-composer h2{margin:0;font-size:1.15em}
+.reply-form,.chat-compose-form{display:grid;gap:var(--space-sm,8px)}
+.reply-form textarea,.chat-compose-form textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:5em;padding:var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
+.chat-room-list,.chat-message-list{display:grid;gap:var(--space-sm,8px);margin-block:var(--space-md,12px)}
+.chat-room-card{display:grid;gap:var(--space-xs,4px);padding:var(--space-md,12px);text-align:start;border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit;cursor:pointer}
+.chat-room-card>span{color:var(--color-on-surface-variant)}
+.chat-room-unread{border-inline-start:3px solid var(--color-primary);background:var(--color-surface-container-low)}
+.chat-room-meta{font-size:var(--text-meta,0.85em)}
+.chat-message{max-width:88%;padding:var(--space-md,12px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface-container-low)}
+.chat-message-self{margin-inline-start:auto;background:var(--color-primary-container);color:var(--color-on-primary-container)}
+.chat-message-meta{display:flex;align-items:center;gap:var(--space-sm,8px);margin-bottom:var(--space-xs,4px)}
+.chat-message-meta time{margin-inline-start:auto;color:var(--color-on-surface-variant);font-size:var(--text-meta,0.8em)}
+.chat-message-body{white-space:pre-wrap;overflow-wrap:anywhere}
