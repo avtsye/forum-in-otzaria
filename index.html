@@ -17,6 +17,7 @@
       <div class="top-actions">
         <span class="quota-compact" id="quota-compact">30 דקות נותרו</span>
         <button class="account-button" id="account-button" type="button">כניסה</button>
+        <button class="secondary-button logout-button" id="logout-button" type="button" hidden>יציאה</button>
         <button class="icon-button" id="refresh-button" type="button" title="רענון" aria-label="רענון">↻</button>
         <button class="icon-button" id="settings-button" type="button" title="הגדרות מכסת זמן" aria-label="הגדרות מכסת זמן">⚙</button>
       </div>
@@ -71,7 +72,7 @@
       <input id="login-username" name="username" type="text" autocomplete="username" required>
       <label for="login-password">סיסמה</label>
       <input id="login-password" name="password" type="password" autocomplete="current-password" required>
-      <p class="field-help">הסיסמה אינה נשמרת. פרטי הכניסה נשלחים ישירות לשרת הפורום בחיבור מאובטח, והחיבור נשמר בזיכרון התוסף בלבד.</p>
+      <p class="field-help">הסיסמה אינה נשמרת. לאחר הכניסה נשמר באחסון הפרטי של התוסף אסימון ההתחברות כדי להישאר מחובר גם לאחר סגירה ופתיחה מחדש. אפשר להתנתק בכל עת.</p>
       <div class="dialog-actions">
         <button class="secondary-button" type="button" id="cancel-login">ביטול</button>
         <button class="primary-button" id="login-submit" type="submit">כניסה</button>
