@@ -16,6 +16,7 @@
       </div>
       <div class="top-actions">
         <span class="quota-compact" id="quota-compact">30 דקות נותרו</span>
+        <button class="account-button" id="account-button" type="button">כניסה</button>
         <button class="icon-button" id="refresh-button" type="button" title="רענון" aria-label="רענון">↻</button>
         <button class="icon-button" id="settings-button" type="button" title="הגדרות מכסת זמן" aria-label="הגדרות מכסת זמן">⚙</button>
       </div>
@@ -26,6 +27,7 @@
         <div class="view-tabs">
           <button class="tab-button active" id="recent-tab" type="button">דיונים אחרונים</button>
           <button class="tab-button" id="categories-tab" type="button">קטגוריות</button>
+          <button class="tab-button" id="users-tab" type="button">משתמשים</button>
         </div>
         <form class="search-form" id="search-form" role="search">
           <input id="search-input" type="search" placeholder="חיפוש בפורום…" aria-label="חיפוש בפורום">
@@ -55,6 +57,24 @@
     </footer>
   </div>
 
+  <dialog id="login-dialog" class="settings-dialog login-dialog">
+    <form id="login-form">
+      <div class="dialog-heading">
+        <div><h2>כניסה לחשבון הפורום</h2><p>התחברות לחשבון הקיים באתר הפורום של אוצריא.</p></div>
+        <button class="icon-button" type="button" id="close-login" aria-label="סגירה">×</button>
+      </div>
+      <label for="login-username">שם משתמש או כתובת דוא״ל</label>
+      <input id="login-username" name="username" type="text" autocomplete="username" required>
+      <label for="login-password">סיסמה</label>
+      <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+      <p class="field-help">הסיסמה אינה נשמרת. פרטי הכניסה נשלחים ישירות לשרת הפורום בחיבור מאובטח, והחיבור נשמר בזיכרון התוסף בלבד.</p>
+      <div class="dialog-actions">
+        <button class="secondary-button" type="button" id="cancel-login">ביטול</button>
+        <button class="primary-button" id="login-submit" type="submit">כניסה</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="settings-dialog" class="settings-dialog">
     <form method="dialog" id="settings-form">
       <div class="dialog-heading">
@@ -71,5 +91,11 @@
     </form>
   </dialog>
   <script src="js/app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const dialog = document.getElementById("login-dialog");
+      ["close-login", "cancel-login"].forEach((id) => document.getElementById(id).addEventListener("click", () => dialog.close()));
+    });
+  </script>
 </body>
 </html>
