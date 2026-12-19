@@ -3,7 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const STORAGE_KEY = "forum-in-otzaria.state.v3";
-  const BASE_URL = "https://otzaria.org";
+  const FORUM_BASE_URL = "https://otzaria.org/forum";
   const DEFAULT_LIMIT = 30;
   const MAX_LIMIT = 1440;
   const state = {
@@ -161,7 +161,7 @@
     if (!hostAvailable()) {
       throw new Error("יש לפתוח את התוסף מתוך אוצריא כדי להתחבר לשרת הפורום.");
     }
-    const url = new URL(path, BASE_URL).toString();
+    const url = new URL(path, FORUM_BASE_URL).toString();
     const stream = window.Otzaria.call("network.fetchStream", {
       url,
       method: "GET",
