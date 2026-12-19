@@ -145,3 +145,26 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
   .topic-excerpt{grid-column:2}
 }
 @media(pointer:coarse){button{min-height:48px}.icon-button{min-width:48px;min-height:48px}}
+
+/* NodeBB Persona-inspired content layout */
+.topic-list,.category-list,.post-list,.notification-list{gap:0}
+.topic-card,.category-card,.post-card,.notification-card,.user-card{border:0;border-bottom:1px solid var(--color-outline-variant);border-radius:0;background:transparent;box-shadow:none}
+.topic-card{grid-template-columns:40px minmax(0,1fr) minmax(72px,auto);align-items:start;padding:var(--space-md,16px) var(--space-sm,8px);column-gap:var(--space-md,16px)}
+.topic-card:hover,.category-card:hover,.user-card:hover,.notification-card:hover{background:var(--color-surface-container-low)}
+.topic-card-main{gap:var(--space-xs,4px)}
+.topic-title{font-weight:600;line-height:1.4}
+.topic-author-row{grid-column:3;grid-row:1;justify-content:flex-start;white-space:normal;font-size:var(--text-meta,12px)}
+.topic-excerpt{grid-column:2 / -1;color:var(--color-on-surface-variant);line-height:1.55;margin-top:var(--space-xs,4px)}
+.category-card{display:block;text-align:right;padding:var(--space-md,16px) var(--space-sm,8px)}
+.category-name{font-size:var(--text-body,16px)}
+.category-description{max-width:75ch}
+.notification-card{cursor:pointer;min-height:64px;padding:var(--space-md,16px) var(--space-sm,8px);transition:background var(--motion-fast,150ms)}
+.notification-card::after{content:"‹";margin-inline-start:auto;color:var(--muted);font-size:var(--text-title,18px)}
+.notification-unread{border-inline-start:3px solid var(--color-primary);background:var(--color-surface-container-low)}
+.notification-content strong{font-weight:600;line-height:1.5}
+.post-card{padding:var(--space-md,16px) var(--space-sm,8px)}
+.post-meta{margin-bottom:var(--space-md,16px)}
+.post-body{font-size:var(--text-body,16px);line-height:1.8}
+.topic-header{border-bottom:1px solid var(--color-outline-variant);padding:var(--space-md,16px) 0}
+.topic-header h1{font-size:var(--text-headline,22px);font-weight:650}
+@media(max-width:600px){.topic-card{grid-template-columns:32px minmax(0,1fr);padding:var(--space-md,16px) 0}.topic-card .user-avatar{width:32px;height:32px}.topic-author-row{grid-column:2;grid-row:auto}.topic-excerpt{grid-column:2}}
