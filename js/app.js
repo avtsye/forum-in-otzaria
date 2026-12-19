@@ -386,6 +386,142 @@
     } catch (_) { return ""; }
   }
 
+  function safeMediaUrl(value) {
+    if (typeof value !== "string" || !value.trim()) return "";
+    try {
+      let candidate = value.trim();
+      if (candidate.startsWith("//")) candidate = "https:" + candidate;
+      const url = new URL(candidate, FORUM_BASE_URL + "/");
+      return url.protocol === "https:" ? url.toString() : "";
+    } catch (_) { return ""; }
+  }
+
+  function renderRichContent(target, html) {
+    const source = safeText(html);
+    if (!source) return;
+    const parsed = new DOMParser().parseFromString(source, "text/html");
+    const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","BLOCKQUOTE","UL","OL","LI","CODE","PRE","A","IMG","SPAN","DIV","H1","H2","H3"]);
+    const copyNode = (node) => {
+      if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || "");
+      if (node.nodeType !== Node.ELEMENT_NODE || !allowed.has(node.tagName)) {
+        const fragment = document.createDocumentFragment();
+        Array.from(node.childNodes || []).forEach(child => fragment.append(copyNode(child)));
+        return fragment;
+      }
+      if (node.tagName === "IMG") {
+        const src = safeMediaUrl(node.getAttribute("src") || node.getAttribute("data-src") || node.getAttribute("data-original"));
+        if (!src) return document.createTextNode(node.getAttribute("alt") || "");
+        const image = document.createElement("img");
+        image.src = src;
+        image.alt = node.getAttribute("alt") || "תמונה שצורפה להודעה";
+        image.loading = "lazy";
+        image.referrerPolicy = "no-referrer";
+        image.className = "forum-inline-image";
+        return image;
+      }
+      const element = document.createElement(node.tagName.toLowerCase());
+      if (node.tagName === "A") {
+        const href = safeMediaUrl(node.getAttribute("href"));
+        if (href) { element.href = href; element.target = "_blank"; element.rel = "noopener noreferrer"; }
+      }
+      Array.from(node.childNodes || []).forEach(child => element.append(copyNode(child)));
+      return element;
+    };
+    Array.from(parsed.body.childNodes).forEach(node => target.append(copyNode(node)));
+  }
+
+  function insertAtCursor(textarea, value) {
+    const start = textarea.selectionStart ?? textarea.value.length;
+    const end = textarea.selectionEnd ?? start;
+    textarea.setRangeText(value, start, end, "end");
+    textarea.focus();
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function addComposerTools(form, textarea) {
+    const tools = document.createElement("div");
+    tools.className = "composer-tools";
+    const emojiButton = makeButton("😀 אימוג׳י", "secondary-button", () => {
+      let picker = tools.querySelector(".emoji-picker");
+      if (picker) { picker.remove(); return; }
+      picker = document.createElement("div");
+      picker.className = "emoji-picker";
+      ["😀","😃","😄","😁","😊","🙂","😉","😍","🤔","😅","😂","🤣","🙃","😇","🙏","👍","👎","👏","🎉","❤️","💙","✨","🔥","💡","📌","✅","❓","❗"].forEach(emoji => {
+        const choice = makeButton(emoji, "emoji-choice", () => { insertAtCursor(textarea, emoji); picker.remove(); });
+        choice.setAttribute("aria-label", "הוספת " + emoji);
+        picker.append(choice);
+      });
+      tools.append(picker);
+    });
+    const uploadButton = makeButton("הוספת תמונה", "secondary-button", () => fileInput.click());
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/*";
+    fileInput.hidden = true;
+    fileInput.addEventListener("change", async () => {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      if (!/^image\/(png|jpeg|gif|webp|avif)$/i.test(file.type)) {
+        showStatus("אפשר להעלות תמונות בפורמטים PNG, JPEG, GIF, WebP או AVIF.", true);
+        fileInput.value = "";
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        showStatus("גודל התמונה חורג מ-8MB. נא לבחור תמונה קטנה יותר.", true);
+        fileInput.value = "";
+        return;
+      }
+      uploadButton.disabled = true;
+      uploadButton.textContent = "מעלה תמונה…";
+      try {
+        const uploaded = await uploadForumImage(file);
+        const images = uploaded.images || uploaded.files || [];
+        const first = images[0] || uploaded;
+        const url = safeMediaUrl(first.url || first.path || first.src);
+        if (!url) throw new Error("השרת לא החזיר כתובת תמונה תקינה.");
+        insertAtCursor(textarea, (textarea.value.trim() ? "\n" : "") + "![" + file.name.replace(/[\]\r\n]/g, "") + "](" + url + ")");
+        showStatus("התמונה הועלתה. היא תצורף לאחר שליחת ההודעה.", false);
+      } catch (error) {
+        showStatus("העלאת התמונה נכשלה: " + error.message, true);
+      } finally {
+        uploadButton.disabled = false;
+        uploadButton.textContent = "הוספת תמונה";
+        fileInput.value = "";
+      }
+    });
+    tools.append(emojiButton, uploadButton, fileInput);
+    form.append(tools);
+  }
+
+  async function uploadForumImage(file) {
+    if (!state.loggedInUser) throw new Error("יש להתחבר לפני העלאת תמונה.");
+    if (!state.csrfToken) {
+      const config = await requestJson("/api/config");
+      state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
+    }
+    if (!state.csrfToken) throw new Error("לא התקבל אסימון אבטחה מהפורום.");
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("לא ניתן לקרוא את קובץ התמונה."));
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.split(",")[1] || "";
+    const binary = atob(base64);
+    const boundary = "----OtzariaForum" + Math.random().toString(16).slice(2);
+    const safeName = file.name.replace(/[^\p{L}\p{N}._-]/gu, "_").slice(0, 120) || "image";
+    const prefix = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"files[]\"; filename=\"" + safeName + "\"\r\nContent-Type: " + file.type + "\r\n\r\n";
+    const suffix = "\r\n--" + boundary + "--\r\n";
+    const response = await requestRaw("/api/post/upload", {
+      method: "POST",
+      headers: { "Content-Type": "multipart/form-data; boundary=" + boundary, "X-CSRF-Token": state.csrfToken },
+      body: prefix + binary + suffix
+    });
+    if (!response.ok) throw new Error("שרת הפורום החזיר HTTP " + response.status + ". ייתכן שהעלאת קבצים אינה מורשית בחשבון.");
+    const payload = JSON.parse(response.text);
+    return writeResponse(payload) || {};
+  }
+
   function createAvatar(user, size = "normal") {
     const wrapper = document.createElement("span");
     wrapper.className = "user-avatar" + (size === "small" ? " user-avatar-small" : "");
@@ -766,7 +902,7 @@
       meta.append(authorName);
       const body = document.createElement("div");
       body.className = "post-body";
-      body.textContent = htmlToText(post.content || post.rawContent || post.teaser || "");
+      renderRichContent(body, post.content || post.rawContent || post.teaser || "");
       card.append(meta, body);
       const tid = post.tid || post.topic && post.topic.tid;
       if (tid) {
@@ -1094,7 +1230,7 @@
       meta.append(author, date);
       const body = document.createElement("div");
       body.className = "chat-message-body";
-      body.textContent = htmlToText(message.content || message.message || "");
+      renderRichContent(body, message.content || message.message || "");
       item.append(meta, body);
       list.append(item);
     });
@@ -1110,6 +1246,7 @@
       const form = document.createElement("form"); form.className = "chat-compose-form";
       const input = document.createElement("textarea"); input.rows = 2; input.maxLength = Number(room.maximumChatMessageLength || 2000); input.required = true; input.placeholder = "כתיבת הודעה…";
       const submit = document.createElement("button"); submit.type = "submit"; submit.className = "primary-button"; submit.textContent = "שליחה";
+      addComposerTools(form, input);
       form.append(input, submit);
       form.addEventListener("submit", async (event) => {
         event.preventDefault(); const message = input.value.trim(); if (!message) return;
@@ -1347,7 +1484,7 @@
       postMeta.append(authorBlock);
       const body = document.createElement("div");
       body.className = "post-body";
-      body.textContent = htmlToText(post.content || post.rawContent || "");
+      renderRichContent(body, post.content || post.rawContent || "");
       card.append(postMeta, body);
       list.append(card);
     });
@@ -1389,6 +1526,7 @@
       submit.type = "submit";
       submit.className = "primary-button";
       submit.textContent = "שליחת תגובה";
+      addComposerTools(form, textarea);
       form.append(textarea, submit);
       form.addEventListener("submit", async (event) => {
         event.preventDefault();
