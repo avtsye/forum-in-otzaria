@@ -1293,6 +1293,12 @@
       empty.textContent = "אין עדיין הודעות בשיחה. אפשר לשלוח את ההודעה הראשונה."; list.append(empty);
     }
     container.append(list);
+    if (messages.length) {
+      requestAnimationFrame(() => {
+        const lastMessage = list.lastElementChild;
+        if (lastMessage && lastMessage.scrollIntoView) lastMessage.scrollIntoView({ block: "end", behavior: "auto" });
+      });
+    }
     if (room.canReply === false) {
       const hint = document.createElement("p"); hint.className = "empty-state"; hint.textContent = "לא ניתן לשלוח הודעות בחדר זה."; container.append(hint);
     } else {
