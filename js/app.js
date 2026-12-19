@@ -161,7 +161,7 @@
     if (!hostAvailable()) {
       throw new Error("יש לפתוח את התוסף מתוך אוצריא כדי להתחבר לשרת הפורום.");
     }
-    const url = new URL(path, FORUM_BASE_URL).toString();
+    const url = new URL(path.replace(/^\\/+/, ""), FORUM_BASE_URL + "/").toString();
     const stream = window.Otzaria.call("network.fetchStream", {
       url,
       method: "GET",
@@ -510,7 +510,7 @@
   }
 
   async function openExternal(path) {
-    const url = new URL(path, BASE_URL).toString();
+    const url = new URL(path.replace(/^\\/+/, ""), FORUM_BASE_URL + "/").toString();
     try { await hostCall("app.openUrl", { url }); }
     catch (error) { showStatus("לא ניתן לפתוח את הקישור: " + error.message, true); }
   }
