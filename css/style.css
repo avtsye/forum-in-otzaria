@@ -316,3 +316,29 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
   .forum-content{order:2}
   .blocked-overlay{position:absolute}
 }
+
+
+/* New/unread post navigation */
+.post-card{scroll-margin-top:16px}
+.post-card.post-new-target{
+  border-color:var(--color-primary);
+  box-shadow:inset 3px 0 0 var(--color-primary);
+  background:var(--color-surface-container-high);
+  animation:forum-new-post-focus 1.1s ease-out;
+}
+@keyframes forum-new-post-focus{
+  0%{background:var(--color-secondary-container)}
+  100%{background:var(--color-surface-container-high)}
+}
+.post-body{white-space:normal}
+.post-body h1,.post-body h2,.post-body h3{line-height:1.4;margin:var(--space-md,16px) 0 var(--space-sm,8px);font-weight:750}
+.post-body h1{font-size:var(--text-headline,22px)}
+.post-body h2{font-size:var(--text-title,18px)}
+.post-body h3{font-size:var(--text-body,16px)}
+.post-body hr{border:0;border-top:1px solid var(--color-outline-variant);margin:var(--space-md,16px) 0}
+.post-body table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse;margin:var(--space-md,16px) 0}
+.post-body th,.post-body td{padding:var(--space-sm,8px) var(--space-md,12px);border:1px solid var(--color-outline-variant);text-align:start}
+.post-body th{background:var(--color-surface-container-high);font-weight:700}
+.post-body s,.post-body del{text-decoration:line-through}
+.post-body pre{white-space:pre;overflow:auto;padding:var(--space-md,16px)}
+.post-body pre code{padding:0;background:transparent}
