@@ -25,6 +25,9 @@
     requestId: 0,
     lastData: null,
     unreadCount: null,
+    notificationUnreadCount: null,
+    chatUnreadCount: null,
+    sidebarBadgeRefreshInFlight: false,
     currentChatRoom: null,
     chatRefreshInFlight: false,
     lastChatMessageSignature: "",
@@ -402,7 +405,7 @@
     }
     $("login-dialog").close();
     $("login-password").value = "";
-    await refreshUnreadCount();
+    await refreshSidebarBadges();
     loadUnread();
     return user;
   }
@@ -523,7 +526,9 @@
     }
     await clearSavedSession();
     state.unreadCount = null;
-    updateUnreadBadge();
+    state.notificationUnreadCount = null;
+    state.chatUnreadCount = null;
+    updateUnreadBadge(); updateNotificationBadge(); updateChatBadge();
     showStatus("יצאת מחשבון הפורום.", false);
     loadCategories();
   }
@@ -911,13 +916,61 @@
     }
   }
 
-  function updateUnreadBadge() {
-    const badge = $("unread-count");
+  function setSidebarBadge(id, count, title) {
+    const badge = $(id);
     if (!badge) return;
-    badge.textContent = state.unreadCount === null ? "" : String(state.unreadCount);
-    badge.hidden = state.unreadCount === null || state.unreadCount === 0;
-    const tab = $("unread-tab");
-    if (tab) tab.setAttribute("aria-label", state.unreadCount === null ? "דיונים שלא נקראו" : "דיונים שלא נקראו: " + state.unreadCount);
+    const value = Number(count);
+    const valid = Number.isFinite(value) && value > 0;
+    badge.textContent = valid ? (value > 99 ? "99+" : String(Math.floor(value))) : "";
+    badge.hidden = !valid;
+    const button = badge.closest("button");
+    if (button && title) button.setAttribute("aria-label", valid ? title + ": " + Math.floor(value) : title);
+  }
+
+  function updateUnreadBadge() {
+    setSidebarBadge("sidebar-unread-count", state.unreadCount, "דיונים שלא נקראו");
+  }
+
+  function updateNotificationBadge() {
+    setSidebarBadge("sidebar-notification-count", state.notificationUnreadCount, "התראות");
+  }
+
+  function updateChatBadge() {
+    setSidebarBadge("sidebar-chat-count", state.chatUnreadCount, "הודעות אישיות שלא נקראו");
+  }
+
+  async function refreshSidebarBadges() {
+    if (!state.loggedInUser || state.sidebarBadgeRefreshInFlight || document.hidden) return;
+    state.sidebarBadgeRefreshInFlight = true;
+    try {
+      const tasks = await Promise.allSettled([
+        refreshUnreadCount(),
+        requestJson("/api/notifications"),
+        requestJson("/api/v3/chats/?perPage=100")
+      ]);
+      const notifications = tasks[1];
+      if (notifications.status === "fulfilled") {
+        const data = notifications.value || {};
+        const unreadNids = Array.isArray(data.unreadNids) ? data.unreadNids.length : null;
+        const explicit = Number(data.unreadCount ?? data.unread_count);
+        const items = Array.isArray(data.notifications) ? data.notifications : [];
+        const count = unreadNids !== null ? unreadNids : Number.isFinite(explicit) ? explicit : items.filter(item => item && item.read !== true).length;
+        state.notificationUnreadCount = Math.max(0, Number(count) || 0);
+        updateNotificationBadge();
+      }
+      const chats = tasks[2];
+      if (chats.status === "fulfilled") {
+        const payload = writeResponse(chats.value);
+        const rooms = Array.isArray(payload) ? payload : payload.rooms || payload.chats || payload.results || [];
+        const explicit = Number(payload && (payload.unreadCount ?? payload.unread_count ?? payload.unreadMessages));
+        const roomCounts = rooms.map(room => Number(room && (room.unreadCount ?? room.unreadMessages ?? room.newMessages))).filter(Number.isFinite);
+        const count = Number.isFinite(explicit) ? explicit : roomCounts.length ? roomCounts.reduce((sum, value) => sum + Math.max(0, value), 0) : rooms.filter(room => room && (room.unread === true || room.hasUnread === true)).length;
+        state.chatUnreadCount = Math.max(0, count);
+        updateChatBadge();
+      }
+    } finally {
+      state.sidebarBadgeRefreshInFlight = false;
+    }
   }
 
   async function loadUnread() {
@@ -964,7 +1017,7 @@
         headers: { "X-CSRF-Token": state.csrfToken, "Content-Type": "application/json" }
       });
       if (!response.ok) throw new Error("HTTP " + response.status);
-      await refreshUnreadCount();
+      await refreshSidebarBadges();
       return true;
     } catch (error) {
       showStatus("הדיון נפתח, אך שרת הפורום לא אישר עדכון מצב הקריאה. " + error.message, true);
@@ -1498,7 +1551,7 @@
         const unread=items.filter(x=>!x.read&&x.nid);
         const mark=makeButton("סימון הכול כנקרא","secondary-button",async()=>{mark.disabled=true;try{for(const item of unread)await writeJson("/api/v3/notifications/"+encodeURIComponent(item.nid)+"/read","PUT",{});showStatus("כל ההתראות שנטענו סומנו כנקראו.",false);dialog.close();await refreshUnreadCount();}catch(error){mark.disabled=false;showStatus("לא ניתן לסמן את כל ההתראות: "+error.message,true);}});
         actions.append(mark,makeButton("פתיחת דף ההתראות","primary-button",()=>{dialog.close();loadNotifications();}));
-        const badge=$("sidebar-notification-count");if(badge){badge.textContent=unread.length?String(unread.length):"";badge.hidden=!unread.length;}
+        state.notificationUnreadCount = unread.length; updateNotificationBadge();
       } else {
         const raw=await requestJson("/api/v3/chats/?perPage=50"),data=writeResponse(raw);
         const rooms=Array.isArray(data)?data:data.rooms||data.chats||data.results||[];
@@ -1508,7 +1561,7 @@
         rooms.slice(0,12).forEach(room=>{const id=room.roomId||room.id;if(!id)return;const button=document.createElement("button");button.type="button";button.className="chat-room-card"+(room.unread?" chat-room-unread":"");const name=document.createElement("strong");name.textContent=safeText(room.roomName||room.usernames||(room.users||[]).map(userName).filter(Boolean).join(", ")||"שיחה פרטית");const preview=document.createElement("span");preview.textContent=htmlToText(room.teaser&&room.teaser.content||room.lastMessage&&room.lastMessage.content||"פתיחת השיחה");const meta=document.createElement("span");meta.className="chat-room-meta";meta.textContent=room.unread?"הודעות שלא נקראו":Number(room.messageCount||0).toLocaleString("he-IL")+" הודעות";button.append(name,preview,meta);button.addEventListener("click",()=>{dialog.close();openChatRoom(id);});list.append(button);});
         const mark=makeButton("סימון כל השיחות כנקראו","secondary-button",async()=>{mark.disabled=true;try{for(const room of unread){const id=room.roomId||room.id;if(id)await writeJson("/api/v3/chats/"+encodeURIComponent(id)+"/state","DELETE",{});}showStatus("השיחות שלא נקראו סומנו כנקראו.",false);dialog.close();await refreshUnreadCount();}catch(error){mark.disabled=false;showStatus("לא ניתן לסמן את כל השיחות: "+error.message,true);}});
         actions.append(mark,makeButton("פתיחת דף הצ׳אטים","primary-button",()=>{dialog.close();loadChats();}));
-        const badge=$("sidebar-chat-count");if(badge){badge.textContent=unread.length?String(unread.length):"";badge.hidden=!unread.length;}
+        state.chatUnreadCount = unread.reduce((sum, room) => sum + Math.max(0, Number(room.unreadCount || room.unreadMessages || (room.unread ? 1 : 0))), 0); updateChatBadge();
       }
     } catch(error) {
       list.replaceChildren();const empty=document.createElement("div");empty.className="forum-preview-empty";empty.textContent="לא ניתן לטעון כרגע: "+error.message;list.append(empty);
@@ -3003,7 +3056,7 @@
       return;
     }
     history.replaceState({...(history.state||{}),forumPath:state.loggedInUser?"/unread":"/",forumScrollTop:0},"",location.href);
-    if(state.loggedInUser){await refreshUnreadCount();loadUnread();}else{loadCategories();}
+    if(state.loggedInUser){await refreshSidebarBadges();loadUnread();}else{loadCategories();}
   }
 
   if (hostAvailable() && typeof window.Otzaria.on === "function") {
@@ -3034,4 +3087,6 @@
   window.addEventListener("pagehide", () => { tick(); });
   setInterval(tick, 10000);
   setInterval(refreshChatRoomSilently, 15000);
+  setInterval(refreshSidebarBadges, 45000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && state.booted && state.loggedInUser) refreshSidebarBadges(); });
 })();
