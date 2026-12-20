@@ -360,3 +360,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 
 .composer-character-counter{color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);font-variant-numeric:tabular-nums}
 .composer-character-limit{color:var(--color-error);font-weight:700}
+
+
+/* NodeBB-native topic and post actions */
+.topic-controls{display:flex;align-items:center;gap:var(--space-sm,8px);flex-wrap:wrap;margin-block:var(--space-md,12px);padding-block:var(--space-sm,8px);border-bottom:1px solid var(--color-outline-variant)}
+.post-actions{display:flex;align-items:center;gap:var(--space-xs,4px);flex-wrap:wrap;margin-top:var(--space-sm,8px)}
+.post-action-button{font-size:var(--text-meta,12px);padding:var(--space-xs,4px) var(--space-sm,8px)}
+.post-action-active{background:var(--color-primary-container);color:var(--color-on-primary-container)}
+.post-edit-form,.post-report-form{display:grid;gap:var(--space-sm,8px);margin-top:var(--space-md,12px);padding:var(--space-md,12px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface-container-low)}
+.post-edit-form textarea,.post-report-form textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:4em;padding:var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
+.post-edit-actions{display:flex;gap:var(--space-sm,8px);align-items:center;flex-wrap:wrap}
+.post-actions button:disabled{opacity:.55;cursor:wait}
