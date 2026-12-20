@@ -366,8 +366,12 @@
     state.loggedInUser = user;
     state.csrfToken = safeText(config.csrf_token || "");
     updateAccountButton();
-    await saveSession();
-    showStatus("התחברת בהצלחה לחשבון הפורום: " + (user.displayname || user.username || ""), false);
+    const sessionSaved = await saveSession();
+    if (sessionSaved) {
+      showStatus("התחברת בהצלחה לחשבון הפורום: " + (user.displayname || user.username || "") + ". ההתחברות נשמרה.", false);
+    } else {
+      showStatus("התחברת לחשבון הפורום, אך שמירת ההתחברות להמשך לא אומתה. אפשר להמשיך להשתמש בפורום כעת; לאחר מכן נסה לצאת ולהתחבר שוב. אין לסגור את אוצריא מתוך הנחה שההתחברות נשמרה.", true);
+    }
     $("login-dialog").close();
     $("login-password").value = "";
     await refreshUnreadCount();
