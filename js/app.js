@@ -2942,12 +2942,17 @@
       }
       return openNotificationTarget(canonical.text.trim());
     }
-    if (parts[0] === "topic" && parts[1] && /^\d+$/.test(parts[1])) {
-      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מקושר", targetIndex: Number(parts[3] || 0), targetPid: linkedPostId || "" };
-      state.currentTopic = topic;
-      return loadTopic(topic);
+    if(parts[0]==="topic"&&parts.length>1){
+      const n=parts.findIndex((part,index)=>index>0&&/^\d+$/.test(part));
+      if(n>0){const tid=parts[n],slug=parts[n===1?2:1]||"topic",index=parts.slice(n+1).find(part=>/^\d+$/.test(part));const topic={tid,slug,title:"דיון מקושר",targetIndex:Number(index||0),targetPid:linkedPostId||""};state.currentTopic=topic;return loadTopic(topic);}
     }
-    if (parts[0] === "category" && parts[1] && /^\d+$/.test(parts[1])) return loadCategory(parts[1], parts[2] || "category", "קטגוריה מהתראה");
+    if(parts[0]==="category"&&parts.length>1){
+      const n=parts.findIndex((part,index)=>index>0&&/^\d+$/.test(part));
+      if(n>0)return loadCategory(parts[n],parts[n===1?2:1]||"category","קטגוריה מקושרת");
+      const slug=parts.slice(1).join("/");
+      try{const categories=normalizeCategories(await requestJson("/api/categories"));const find=items=>{for(const item of items||[]){if(String(item.slug||"").toLowerCase()===slug.toLowerCase()||String(item.name||"").toLowerCase()===slug.toLowerCase())return item;const child=find(item.children);if(child)return child;}return null;};const found=find(categories);if(found)return loadCategory(found.cid||found.category_id||found.id,found.slug||slug,found.name||"קטגוריה מקושרת");}catch(_){}
+      showStatus("לא הצלחתי לזהות את הקטגוריה בקישור.",true);return;
+    }
     if (parts[0] === "user" && parts[1]) return loadUserProfile(parts[1]);
     if ((parts[0] === "tag" || parts[0] === "tags") && parts[1]) return loadTagTopics(parts[1]);
     if (parts[0] === "popular") return loadPopular();
