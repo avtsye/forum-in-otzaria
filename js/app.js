@@ -569,11 +569,35 @@
     });
     const uploadButton = makeButton("העלאת תמונה אינה נתמכת כרגע", "secondary-button", () => showStatus("העלאת תמונות תופעל לאחר שאוצריא תאפשר שליחת קבצים בינאריים לשרת NodeBB.", true));
     uploadButton.disabled = true;
+    const previewButton = makeButton("תצוגה מקדימה", "secondary-button composer-preview-toggle", () => {
+      const opening = preview.hidden;
+      preview.hidden = !opening;
+      previewButton.setAttribute("aria-expanded", opening ? "true" : "false");
+      previewButton.textContent = opening ? "חזרה לעריכה" : "תצוגה מקדימה";
+      if (opening) updatePreview();
+    });
+    previewButton.setAttribute("aria-expanded", "false");
     const shortcutHint = document.createElement("span");
     shortcutHint.className = "composer-shortcut-hint";
     shortcutHint.textContent = "Ctrl+Enter לשליחה";
-    tools.append(emojiButton, uploadButton, shortcutHint);
-    form.append(tools);
+    const preview = document.createElement("section");
+    preview.className = "composer-preview post-body";
+    preview.hidden = true;
+    preview.setAttribute("aria-label", "תצוגה מקדימה של ההודעה");
+    const updatePreview = () => {
+      preview.replaceChildren();
+      if (!textarea.value.trim()) {
+        const empty = document.createElement("p");
+        empty.className = "composer-preview-empty";
+        empty.textContent = "התצוגה המקדימה תופיע כאן לאחר כתיבת תוכן.";
+        preview.append(empty);
+        return;
+      }
+      renderRichContent(preview, textarea.value);
+    };
+    textarea.addEventListener("input", () => { if (!preview.hidden) updatePreview(); });
+    tools.append(emojiButton, uploadButton, previewButton, shortcutHint);
+    form.append(tools, preview);
   }
 
 
