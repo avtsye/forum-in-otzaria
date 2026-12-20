@@ -326,7 +326,7 @@
     if(["/api/recent","/api/popular","/api/tags","/api/groups"].some(x=>route.startsWith(x)))return 90000;
     if(route.startsWith("/api/topic/")&&!route.endsWith("/unread"))return 120000;
     if(route.startsWith("/api/category/"))return 90000;
-    if(route.startsWith("/api/user/")||route.startsWith("/api/tags/")||route.startsWith("/api/groups/"))return 180000;
+    if(route.startsWith("/api/tags/")||route.startsWith("/api/groups/"))return 180000;
     return 0;
   }
   function forumCacheKey(path){const uid=state.loggedInUser?String(state.loggedInUser.uid||state.loggedInUser.userslug||"signed-in"):"guest";return FORUM_CACHE_PREFIX+uid+":"+path;}
@@ -2859,7 +2859,7 @@
   }
   function wireUserHoverCard(){
     const content=$("forum-content");
-    content.addEventListener("click",event=>{const target=event.target&&event.target.closest?event.target.closest(".forum-user-link[data-user-slug],.user-avatar[data-user-slug]"):null;if(!target||!target.dataset.userSlug)return;event.preventDefault();event.stopPropagation();loadUserProfile(target.dataset.userSlug);});
+    content.addEventListener("click",event=>{const target=event.target&&event.target.closest?event.target.closest(".forum-user-link[data-user-slug],.user-avatar[data-user-slug]"):null;if(!target||!target.dataset.userSlug)return;event.preventDefault();event.stopPropagation();loadUserProfile(target.dataset.userSlug);},true);
     content.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.matches(".forum-user-link[data-user-slug]")){event.preventDefault();event.stopPropagation();loadUserProfile(event.target.dataset.userSlug);}});
     content.addEventListener("pointerover",event=>{const anchor=event.target&&event.target.closest?event.target.closest("[data-user-slug]"):null;if(!anchor||anchor===event.relatedTarget||anchor.contains(event.relatedTarget))return;showUserHoverCard(anchor);});
     content.addEventListener("pointerout",event=>{const anchor=event.target&&event.target.closest?event.target.closest("[data-user-slug]"):null;if(!anchor||anchor===event.relatedTarget||anchor.contains(event.relatedTarget))return;hideUserHoverCard();});
