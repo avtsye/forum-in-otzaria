@@ -155,15 +155,15 @@
     try { const token = "#forum=" + encodeURIComponent(path); if (location.hash !== token) history.pushState({ forumPlugin: true }, "", token); }
     catch (error) { console.warn("[פורום אוצריא] history", error); }
   }
-  function restoreForumHistory() {
+  async function restoreForumHistory() {
     const match = location.hash.match(/^#forum=(.*)$/); if (!match) return;
     let path = ""; try { path = decodeURIComponent(match[1]); } catch (_) { return; }
     state.historyApplying = true;
     try {
-      if (path.startsWith("/chat/")) return openChatRoom(decodeURIComponent(path.slice(6)));
-      if (path.startsWith("/search/")) return searchForum(decodeURIComponent(path.slice(8)));
-      return openNotificationTarget(new URL(path, FORUM_BASE_URL).toString());
-    } finally { setTimeout(() => { state.historyApplying = false; }, 0); }
+      if (path.startsWith("/chat/")) await openChatRoom(decodeURIComponent(path.slice(6)));
+      else if (path.startsWith("/search/")) await searchForum(decodeURIComponent(path.slice(8)));
+      else await openNotificationTarget(new URL(path, FORUM_BASE_URL).toString());
+    } finally { state.historyApplying = false; }
   }
   function toggleThemeMode() {
     const next = state.themeMode === "dark" ? "light" : state.themeMode === "light" ? "system" : "dark";
@@ -1447,7 +1447,11 @@
   function renderChatRoom(room, messages) {
     const container = document.createElement("div");
     container.append(makeButton("חזרה לשיחות", "secondary-button back-button", loadChats));
-    container.append(sectionHeading(room.usernames || room.roomName || "שיחה פרטית", "הודעות פרטיות בחשבון הפורום."));
+    const participants = Array.isArray(room.users) ? room.users.map(userName).filter(Boolean) : [];
+    const participantLine = participants.length ? "משתתפים: " + participants.join(" · ") : "הודעות פרטיות בחשבון הפורום.";
+    container.append(sectionHeading(room.usernames || room.roomName || "שיחה פרטית", participantLine));
+    const messageSearch = document.createElement("input");
+    messageSearch.type = "search"; messageSearch.className = "chat-room-search"; messageSearch.placeholder = "חיפוש בהודעות השיחה…"; messageSearch.setAttribute("aria-label", "חיפוש בהודעות השיחה");
     const list = document.createElement("div");
     list.className = "chat-message-list";
     messages.forEach((message) => {
@@ -1466,6 +1470,9 @@
       body.className = "chat-message-body";
       renderRichContent(body, message.content || message.message || "");
       item.append(meta, body);
+      if (Number(message.fromuid) === Number(state.loggedInUser.uid) && (message.readAt || message.read || message.seen)) {
+        const readState = document.createElement("small"); readState.className = "chat-message-read-state"; readState.textContent = "נקרא"; item.append(readState);
+      }
       const messageId = message.messageId || message.mid;
       const messageActions = document.createElement("div");
       messageActions.className = "chat-message-actions";
@@ -1553,7 +1560,8 @@
       empty.className = "empty-state";
       empty.textContent = "אין עדיין הודעות בשיחה. אפשר לשלוח את ההודעה הראשונה."; list.append(empty);
     }
-    container.append(list);
+    messageSearch.addEventListener("input", () => { const term = messageSearch.value.trim().toLocaleLowerCase(); Array.from(list.children).forEach(item => { item.hidden = !!term && !item.textContent.toLocaleLowerCase().includes(term); }); });
+    container.append(messageSearch, list);
     if (messages.length) {
       requestAnimationFrame(() => {
         const lastMessage = list.lastElementChild;
