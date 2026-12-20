@@ -398,3 +398,24 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .category-sort-select{min-height:var(--tap-target,40px);padding:var(--space-xs,4px) var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
 .category-load-more{display:block;margin:var(--space-lg,20px) auto;min-width:min(100%,240px)}
 .category-toolbar button:disabled,.category-load-more:disabled{opacity:.55;cursor:wait}
+
+/* Category directory search and filtering */
+.categories-filter-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(170px, 240px);
+  gap: var(--space-3, 12px);
+  margin-block: var(--space-3, 12px);
+}
+.categories-filter-search,
+.categories-filter-select {
+  min-width: 0;
+  width: 100%;
+}
+.categories-filter-summary {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  margin-block-end: var(--space-2, 8px);
+}
+@media (max-width: 560px) {
+  .categories-filter-toolbar { grid-template-columns: 1fr; }
+}
