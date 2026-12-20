@@ -676,9 +676,9 @@
       return;
     }
     state.returnView = state.view === "topic" ? state.returnView : state.view;
-    // /api/unread supplies topic.index as the unread navigation bookmark.
-    // teaser.index points at the teaser (usually the latest post), not the first unread post.
-    const unreadIndex = Number(topic.index || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || 0);
+    // NodeBB's unread topic object exposes bookmark as the next post index.
+    // topic.index is only the topic's position in the unread list; teaser.index is the latest teaser.
+    const unreadIndex = Number(topic.bookmark || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || 0);
     state.currentTopic = {
       tid: String(tid),
       slug: topicSlug(topic),
@@ -2317,8 +2317,8 @@
     }
     container.append(replySection);
     $("forum-content").replaceChildren(container);
-    // Never fall back to postcount: that is the end of the topic, not the unread bookmark.
-    const requestedIndex = Number(fallback && fallback.targetIndex || topic.index || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || topic.postIndex || 0);
+    // Prefer NodeBB's bookmark (first unread post). Never use topic.index (list position) or postcount (topic end).
+    const requestedIndex = Number(fallback && fallback.targetIndex || topic.bookmark || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || topic.postIndex || 0);
     if (requestedIndex > 1) {
       requestAnimationFrame(() => {
         const content = $("forum-content");
