@@ -180,20 +180,18 @@
     state.lastTick = activeNow() ? now : null;
   }
 
-  function showStatus(message, isError = false) {
-    const element = $("status-message");
-    if (!element) return;
-    if (state.statusTimer) { clearTimeout(state.statusTimer); state.statusTimer = null; }
-    element.textContent = safeText(message);
-    element.dataset.error = isError ? "true" : "false";
-    element.hidden = !message;
-    if (message) {
-      state.statusTimer = setTimeout(() => {
-        element.hidden = true;
-        element.textContent = "";
-        state.statusTimer = null;
-      }, 10000);
-    }
+  function hideStatusToast(){
+    const element=$("status-message");if(!element)return;
+    if(state.statusTimer){clearTimeout(state.statusTimer);state.statusTimer=null;}
+    const text=element.querySelector(".status-message-text");if(text)text.textContent="";
+    element.hidden=true;
+  }
+  function showStatus(message,isError=false){
+    const element=$("status-message");if(!element)return;
+    if(state.statusTimer){clearTimeout(state.statusTimer);state.statusTimer=null;}
+    const text=element.querySelector(".status-message-text");if(text)text.textContent=safeText(message);else element.textContent=safeText(message);
+    element.dataset.error=isError?"true":"false";element.hidden=!message;
+    if(message)state.statusTimer=setTimeout(hideStatusToast,10000);
   }
 
   function pushForumHistory(path) {
@@ -564,19 +562,36 @@
   function avatarUrl(user){if(!user||typeof user!=="object")return"";let c=user.picture||user.avatar||user.uploadedpicture||user.profileImage||user.profileimage||user.userImage||user.gravatar||"";if(c&&typeof c==="object")c=c.url||c.src||c.path||c.href||"";return typeof c==="string"&&c.trim()?safeMediaUrl(c.trim()):"";}
   function userGroupEntries(user){
     if(!user||typeof user!=="object")return[];
-    const raw=Array.isArray(user.groups)?user.groups:Array.isArray(user.groupNames)?user.groupNames:[];
-    const entries=raw.map(g=>typeof g==="string"?{name:g,slug:g}:g&&typeof g==="object"?g:null).filter(Boolean).map(g=>({
-      name:safeText(g.displayName||g.name||g.slug||"").trim(),
-      slug:safeText(g.slug||g.nameEncoded||g.name||"").trim(),
-      bg:safeText(g.labelColor||g.labelcolor||g.color||""),
-      fg:safeText(g.textColor||g.textcolor||"")
-    })).filter(g=>g.name);
-    if(user.groupTitle)entries.unshift({name:safeText(user.groupTitle),slug:safeText(user.groupTitle),bg:safeText(user.groupLabelColor||""),fg:safeText(user.groupTextColor||"")});
+    const candidates=[];
+    const add=value=>{
+      if(Array.isArray(value)){value.forEach(item=>candidates.push(item));return;}
+      if(value&&typeof value==="object"){candidates.push(value);return;}
+      if(typeof value==="string"&&value.trim()){
+        const raw=value.trim();if(raw==="[]"||raw==="null"||raw==="undefined")return;
+        if(raw.startsWith("[")||raw.startsWith("{")){try{const parsed=JSON.parse(raw);if(Array.isArray(parsed))parsed.forEach(item=>candidates.push(item));else if(parsed&&typeof parsed==="object")candidates.push(parsed);return;}catch(_){}}
+        candidates.push(raw);
+      }
+    };
+    add(user.selectedGroup);add(user.groups);add(user.groupNames);add(user.groupTitleArray);if(user.groupTitle)add(user.groupTitle);
+    const seen=new Set(),entries=[];
+    candidates.forEach(item=>{
+      const g=typeof item==="string"?{name:item,slug:item}:item&&typeof item==="object"?item:null;if(!g)return;
+      const name=safeText(g.displayName||g.name||g.userTitle||g.slug||"").trim(),slug=safeText(g.slug||g.nameEncoded||g.name||"").trim();
+      if(!name||name==="[]"||name==="null")return;
+      const key=(slug||name).toLocaleLowerCase();if(seen.has(key))return;seen.add(key);
+      entries.push({name,slug,bg:safeText(g.labelColor||g.labelcolor||g.color||""),fg:safeText(g.textColor||g.textcolor||"")});
+    });
     return entries.slice(0,6);
   }
   function userGroupNames(user){return userGroupEntries(user).map(g=>g.name);}
   function safeGroupColor(v){return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i.test(String(v||"").trim())?String(v).trim():"";}
-  function appendUserGroups(container,user){const groups=userGroupEntries(user);if(!groups.length)return;const old=container.querySelector(".post-user-groups");if(old)old.remove();const wrap=document.createElement("span");wrap.className="post-user-groups";wrap.setAttribute("aria-label","קבוצות המשתמש");groups.forEach(g=>{const chip=document.createElement("span");chip.className="post-user-group";chip.textContent=g.name;const bg=safeGroupColor(g.bg),fg=safeGroupColor(g.fg);if(bg){chip.style.backgroundColor=bg;chip.style.borderColor=bg;}if(fg)chip.style.color=fg;wrap.append(chip);});container.append(wrap);}
+  function appendUserGroups(container,user){
+    if(!container)return;const old=container.querySelector(".post-user-groups");if(old)old.remove();
+    const groups=userGroupEntries(user);if(!groups.length)return;
+    const wrap=document.createElement("span");wrap.className="post-user-groups";wrap.setAttribute("aria-label","קבוצות המשתמש");
+    groups.forEach(g=>{const chip=document.createElement("span");chip.className="post-user-group";chip.textContent=g.name;const bg=safeGroupColor(g.bg),fg=safeGroupColor(g.fg);if(bg){chip.style.backgroundColor=bg;chip.style.borderColor=bg;}if(fg)chip.style.color=fg;wrap.append(chip);});
+    container.append(wrap);
+  }
   async function hydratePostUserGroups(container,user){
     if(!user||!container)return;
     let full=user;
@@ -588,17 +603,12 @@
     }
     const entries=userGroupEntries(full);
     const enriched=await Promise.all(entries.map(async group=>{
-      if((safeGroupColor(group.bg)&&safeGroupColor(group.fg))||!group.slug)return group;
-      try{
-        const data=await requestJson("/api/groups/"+encodeURIComponent(group.slug));
-        const meta=data.group||data;
-        return {...group,bg:group.bg||safeText(meta.labelColor||meta.labelcolor||meta.color||""),fg:group.fg||safeText(meta.textColor||meta.textcolor||"")};
-      }catch(_){return group;}
+      if(safeGroupColor(group.bg)&&safeGroupColor(group.fg))return group;
+      if(!group.slug)return group;
+      try{const data=await requestJson("/api/groups/"+encodeURIComponent(group.slug));const meta=data.group||data;return {...group,bg:group.bg||safeText(meta.labelColor||meta.labelcolor||meta.color||""),fg:group.fg||safeText(meta.textColor||meta.textcolor||"")};}
+      catch(_){return group;}
     }));
-    if(container.isConnected&&enriched.length){
-      const displayUser={...full,groups:enriched};
-      appendUserGroups(container,displayUser);
-    }
+    if(container.isConnected)appendUserGroups(container,{...full,groups:enriched,selectedGroup:[]});
   }
   function appendPostAttachments(container,post){const files=[post&&post.attachments,post&&post.files,post&&post.images].flatMap(v=>Array.isArray(v)?v:[]);if(!files.length)return;const gallery=document.createElement("div");gallery.className="post-attachment-gallery";const seen=new Set();files.forEach(file=>{const raw=typeof file==="string"?file:file&&(file.url||file.src||file.path||file.href),src=safeMediaUrl(raw);if(!src||seen.has(src))return;seen.add(src);const link=document.createElement("a");link.href=src;link.target="_blank";link.rel="noopener noreferrer";link.className="post-attachment-link";link.title=file&&file.name?safeText(file.name):"פתיחת קובץ מצורף";if(/\.(?:png|jpe?g|gif|webp|avif)(?:\?|$)/i.test(src)){const img=document.createElement("img");img.src=src;img.alt=file&&file.name?safeText(file.name):"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";link.append(img);}else{const label=document.createElement("span");label.textContent=file&&file.name?safeText(file.name):"קובץ מצורף";link.append(label);}gallery.append(link);});if(gallery.childElementCount)container.append(gallery);}
 
@@ -2911,6 +2921,21 @@
     }
   }
 
+  async function openPostPermalink(pid){
+    const id=String(pid||"").trim();if(!/^\d+$/.test(id)){showStatus("קישור ההודעה אינו תקין.",true);return;}
+    try{
+      const raw=await requestJson("/api/v3/posts/"+encodeURIComponent(id));
+      const data=writeResponse(raw)||{},post=data.post||data,topic=post.topic||data.topic||{},tid=post.tid||topic.tid||data.tid;
+      if(tid){const target={...topic,tid:String(tid),slug:topic.slug||post.topicSlug||data.slug||"",title:topic.title||post.topicTitle||data.topicTitle||"דיון",targetIndex:Number(post.index||post.indexInTopic||data.index||1),targetPid:id};state.currentTopic=target;await loadTopic(target);return;}
+    }catch(error){console.info("[פורום אוצריא] API פוסט ישיר לא זמין; מנסה כתובת קנונית.",error);}
+    try{
+      const response=await requestRaw("/api/post/"+encodeURIComponent(id));if(!response.ok||!response.text.trim())throw new Error("לא נמצאה כתובת להודעה.");
+      let canonical=response.text.trim();try{const parsed=JSON.parse(canonical);canonical=parsed.url||parsed.path||parsed.response||parsed.topicUrl||"";}catch(_){}
+      if(!canonical)throw new Error("שרת הפורום לא החזיר כתובת קנונית.");
+      await openNotificationTarget(new URL(canonical,FORUM_BASE_URL+"/").toString());
+    }catch(error){showStatus("לא ניתן לטעון את ההודעה המקושרת בתוך התוסף: "+error.message,true);}
+  }
+
   async function openNotificationTarget(rawPath) {
     let target;
     try { target = new URL(safeText(rawPath), FORUM_BASE_URL + "/"); }
@@ -2924,7 +2949,7 @@
     if(route===earlyPrefix)route="/";else if(route.startsWith(earlyPrefix+"/"))route=route.slice(earlyPrefix.length);
     const earlyParts=route.startsWith(earlyPrefix+"/")?route.slice(earlyPrefix.length).split("/").filter(Boolean):route.split("/").filter(Boolean);
     if(!linkedPostId&&earlyParts[0]==="post"&&/^\d+$/.test(earlyParts[1]||""))linkedPostId=earlyParts[1];
-    if(linkedPostId){const canonical=await requestRaw("/api/post/"+encodeURIComponent(linkedPostId));if(!canonical.ok||!canonical.text.trim()){showStatus("לא ניתן לאתר את ההודעה שאליה מפנה הקישור.",true);return;}try{target=new URL(canonical.text.trim(),FORUM_BASE_URL+"/");target.hash="";route=target.pathname;}catch(_){showStatus("שרת הפורום החזיר כתובת לא תקינה להודעה.",true);return;}}
+    if(linkedPostId)return openPostPermalink(linkedPostId);
     const prefix = new URL(FORUM_BASE_URL).pathname.replace(/\/$/, "");
     if (route.startsWith(prefix + "/")) route = route.slice(prefix.length);
     if (route === prefix || route === prefix + "/") route = "/";
@@ -2932,16 +2957,7 @@
       try { return decodeURIComponent(part); } catch (_) { return part; }
     });
     state.returnView = state.view === "topic" ? state.returnView : state.view;
-    if (parts[0] === "post" && parts[1] && /^\d+$/.test(parts[1])) {
-      // NodeBB's /post/:pid route resolves a post ID to its canonical topic URL.
-      // The API returns a plain-text URL, so do not try to parse it as JSON.
-      const canonical = await requestRaw("/api/post/" + encodeURIComponent(parts[1]));
-      if (!canonical.ok || !canonical.text.trim()) {
-        showStatus("לא ניתן לאתר את ההודעה המקושרת בתוך הפורום.", true);
-        return;
-      }
-      return openNotificationTarget(canonical.text.trim());
-    }
+    if(parts[0]==="post"&&parts[1]&&/^\d+$/.test(parts[1]))return openPostPermalink(parts[1]);
     if(parts[0]==="topic"&&parts.length>1){
       const n=parts.findIndex((part,index)=>index>0&&/^\d+$/.test(part));
       if(n>0){const tid=parts[n],slug=parts[n===1?2:1]||"topic",index=parts.slice(n+1).find(part=>/^\d+$/.test(part));const topic={tid,slug,title:"דיון מקושר",targetIndex:Number(index||0),targetPid:linkedPostId||""};state.currentTopic=topic;return loadTopic(topic);}
@@ -2953,7 +2969,10 @@
       try{const categories=normalizeCategories(await requestJson("/api/categories"));const find=items=>{for(const item of items||[]){if(String(item.slug||"").toLowerCase()===slug.toLowerCase()||String(item.name||"").toLowerCase()===slug.toLowerCase())return item;const child=find(item.children);if(child)return child;}return null;};const found=find(categories);if(found)return loadCategory(found.cid||found.category_id||found.id,found.slug||slug,found.name||"קטגוריה מקושרת");}catch(_){}
       showStatus("לא הצלחתי לזהות את הקטגוריה בקישור.",true);return;
     }
-    if (parts[0] === "user" && parts[1]) return loadUserProfile(parts[1]);
+    if(parts[0]==="text-appearance")return loadTextAppearanceSettings();
+    if(parts[0]==="user"&&parts[1]&&parts[2]==="settings")return loadUserSettings(parts[1]);
+    if(parts[0]==="user"&&parts[1]&&parts[2]==="edit")return loadUserEditProfile(parts[1]);
+    if(parts[0]==="user"&&parts[1])return loadUserProfile(parts[1]);
     if ((parts[0] === "tag" || parts[0] === "tags") && parts[1]) return loadTagTopics(parts[1]);
     if (parts[0] === "popular") return loadPopular();
     if (parts[0] === "unread") return loadUnread();
@@ -2990,6 +3009,29 @@
     if (state.view === "search") return searchForum(state.currentSearchTerm||"");
     if (state.view === "category" && state.currentCategory) return loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name, state.currentCategory.sort);
     return loadRecent();
+  }
+
+  const TEXT_APPEARANCE_KEY="otzaria-forum-text-appearance:v1";
+  function readTextAppearance(){const defaults={titleSize:22,postSize:15,userSize:14,lineHeight:1.75,fontFamily:"system-ui, sans-serif",titleColor:"#202124",postColor:"#202124"};try{return {...defaults,...JSON.parse(localStorage.getItem(TEXT_APPEARANCE_KEY)||"{}")};}catch(_){return defaults;}}
+  function applyTextAppearance(){const v=readTextAppearance(),root=document.documentElement;root.style.setProperty("--forum-title-size",v.titleSize+"px");root.style.setProperty("--forum-post-size",v.postSize+"px");root.style.setProperty("--forum-user-size",v.userSize+"px");root.style.setProperty("--forum-line-height",String(v.lineHeight));root.style.setProperty("--forum-font-family",v.fontFamily);root.style.setProperty("--forum-title-color",v.titleColor);root.style.setProperty("--forum-post-color",v.postColor);}
+  function loadTextAppearanceSettings(){
+    state.view="text-appearance";updateTabs();pushForumHistory("/text-appearance");const v=readTextAppearance(),container=document.createElement("div");
+    container.append(sectionHeading("עיצוב הטקסט","התאמה אישית של הכותרות, ההודעות והטקסט בפורום."));
+    const form=document.createElement("form");form.className="text-appearance-form";
+    const preview=document.createElement("section");preview.className="text-appearance-preview";
+    const controls=[["titleSize","גודל כותרת הדיון",14,36,1],["postSize","גודל טקסט ההודעות",12,24,1],["userSize","גודל שם המשתמש",11,22,1],["lineHeight","ריווח בין שורות",1.2,2.4,.05]];
+    controls.forEach(([key,label,min,max,step])=>{const row=document.createElement("label");row.className="appearance-setting";const title=document.createElement("span");title.textContent=label;const input=document.createElement("input");input.type="range";input.min=min;input.max=max;input.step=step;input.value=v[key];input.dataset.appearanceKey=key;const out=document.createElement("output");out.textContent=String(v[key]);input.addEventListener("input",()=>{out.textContent=input.value;preview.style.setProperty("--preview-"+key,input.value+(key==="lineHeight"?"":"px"));});row.append(title,input,out);form.append(row);});
+    const fontRow=document.createElement("label");fontRow.className="appearance-setting";const fontLabel=document.createElement("span");fontLabel.textContent="גופן";const font=document.createElement("select");font.dataset.appearanceKey="fontFamily";[["system-ui, sans-serif","גופן מערכת"],["Arial, sans-serif","Arial"],["'David Libre', 'David', serif","גופן ספר"],["sans-serif","Sans-serif"],["serif","Serif"]].forEach(([value,label])=>{const o=document.createElement("option");o.value=value;o.textContent=label;font.append(o);});font.value=v.fontFamily;fontRow.append(fontLabel,font);form.append(fontRow);
+    [["titleColor","צבע כותרות"],["postColor","צבע טקסט ההודעות"]].forEach(([key,label])=>{const row=document.createElement("label");row.className="appearance-setting";const title=document.createElement("span");title.textContent=label;const input=document.createElement("input");input.type="color";input.value=v[key];input.dataset.appearanceKey=key;row.append(title,input);form.append(row);});
+    preview.innerHTML="<strong>תצוגה מקדימה</strong><h2>כותרת לדוגמה של דיון</h2><p class=\"preview-user\">שם משתמש · לפני כמה דקות</p><p class=\"preview-post\">זוהי דוגמה לטקסט של הודעה בפורום. אפשר לשנות את הגופן, הגודל, הצבע והריווח ולראות את התוצאה כאן לפני השמירה.</p>";
+    preview.style.setProperty("--preview-titleSize",v.titleSize+"px");preview.style.setProperty("--preview-postSize",v.postSize+"px");preview.style.setProperty("--preview-userSize",v.userSize+"px");preview.style.setProperty("--preview-lineHeight",String(v.lineHeight));preview.style.setProperty("--preview-fontFamily",v.fontFamily);preview.style.setProperty("--preview-titleColor",v.titleColor);preview.style.setProperty("--preview-postColor",v.postColor);
+    form.append(preview);
+    form.querySelectorAll("[data-appearance-key]").forEach(input=>input.addEventListener("input",()=>preview.style.setProperty("--preview-"+input.dataset.appearanceKey,input.type==="range"?(input.value+(input.dataset.appearanceKey==="lineHeight"?"":"px")):input.value)));
+    const actions=document.createElement("div");actions.className="dialog-actions";
+    const back=makeButton("חזרה","secondary-button",()=>openSettings());
+    const reset=makeButton("איפוס עיצוב","secondary-button",()=>{try{localStorage.removeItem(TEXT_APPEARANCE_KEY);}catch(_){}applyTextAppearance();loadTextAppearanceSettings();});
+    const save=makeButton("שמירת העיצוב","primary-button",()=>{const next={...v};form.querySelectorAll("[data-appearance-key]").forEach(input=>next[input.dataset.appearanceKey]=input.type==="range"?Number(input.value):input.value);try{localStorage.setItem(TEXT_APPEARANCE_KEY,JSON.stringify(next));applyTextAppearance();showStatus("העדפות עיצוב הטקסט נשמרו.");}catch(_){showStatus("לא ניתן לשמור את העדפות העיצוב במכשיר.",true);}});
+    actions.append(back,reset,save);form.append(actions);container.append(form);$("forum-content").replaceChildren(container);
   }
 
   function openSettings() {
@@ -3051,6 +3093,63 @@
     if(!slug)return;
     closeProfileMenu();
     openNotificationTarget(FORUM_BASE_URL+"/user/"+encodeURIComponent(slug)+(suffix||""));
+  }
+
+  async function loadUserSettings(userslug){
+    if(!state.loggedInUser){$("login-dialog").showModal();return;}
+    const slug=userslug||state.loggedInUser.userslug||state.loggedInUser.username,selfSlug=state.loggedInUser.userslug||state.loggedInUser.username;
+    if(slug&&selfSlug&&String(slug)!==String(selfSlug)){showStatus("אפשר לערוך רק את הגדרות החשבון המחובר.",true);return;}
+    state.view="user-settings";state.currentUser=slug;updateTabs();setLoading("טוען הגדרות משתמש…");const request=++state.requestId;
+    try{const data=await requestJson("/api/user/"+encodeURIComponent(slug)+"/settings");if(request!==state.requestId)return;renderUserSettings(data.user||data);}
+    catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את הגדרות המשתמש: "+error.message,true);renderRetry("הגדרות החשבון לא זמינות כרגע.");}
+  }
+  function renderUserSettings(user){
+    const settings=user.settings||{},container=document.createElement("div");
+    container.append(sectionHeading("הגדרות משתמש","ההגדרות נטענות ונשמרות בחשבון הפורום המקורי."),makeButton("חזרה לפרופיל","secondary-button back-button",()=>loadUserProfile(user.userslug||state.currentUser)));
+    const form=document.createElement("form");form.className="user-settings-form";
+    const labels={showemail:"הצגת כתובת דוא״ל בפרופיל",showfullname:"הצגת שם מלא",showonline:"הצגת מצב מחובר",usePagination:"שימוש בעימוד",topicsPerPage:"מספר דיונים בעמוד",postsPerPage:"מספר הודעות בעמוד",unreadCutoff:"סף הודעות שלא נקראו",userLang:"שפת ממשק הפורום",dailyDigestFreq:"תדירות סיכום יומי",disableEmailSubscriptions:"השבתת הודעות דוא״ל",disableNotificationEmails:"השבתת דוא״ל על התראות",followTopicsOnCreate:"מעקב אחר דיונים שיצרתי",followTopicsOnReply:"מעקב אחר דיונים שהגבתי בהם",openOutgoingLinksInNewTab:"פתיחת קישורים חיצוניים בכרטיסייה חדשה"};
+    const boolKeys=new Set(["showemail","showfullname","showonline","usePagination","disableEmailSubscriptions","disableNotificationEmails","followTopicsOnCreate","followTopicsOnReply","openOutgoingLinksInNewTab"]);
+    const numKeys=new Set(["topicsPerPage","postsPerPage","unreadCutoff","dailyDigestFreq"]);
+    const fields=Object.keys(settings).filter(key=>Object.prototype.hasOwnProperty.call(labels,key));
+    if(!fields.length){const empty=document.createElement("p");empty.className="field-help";empty.textContent="שרת הפורום לא מסר הגדרות הניתנות לעריכה דרך הממשק הזה.";form.append(empty);}
+    fields.forEach(key=>{
+      const row=document.createElement("label");row.className="user-setting-row";const caption=document.createElement("span");caption.textContent=labels[key];row.append(caption);let input;
+      if(boolKeys.has(key)){input=document.createElement("input");input.type="checkbox";input.checked=settings[key]===true||settings[key]===1||settings[key]==="1"||settings[key]==="true";}
+      else if(numKeys.has(key)){input=document.createElement("input");input.type="number";input.min=key==="unreadCutoff"?"0":"1";input.max=key==="postsPerPage"||key==="topicsPerPage"?"100":"365";input.value=String(settings[key]??"");}
+      else if(key==="userLang"&&Array.isArray(user.languages)){input=document.createElement("select");user.languages.forEach(lang=>{const o=document.createElement("option");o.value=lang.code;o.textContent=lang.name;input.append(o);});input.value=String(settings[key]||"");}
+      else{input=document.createElement("input");input.type="text";input.value=String(settings[key]??"");}
+      input.dataset.settingKey=key;input.dataset.settingType=boolKeys.has(key)?"boolean":numKeys.has(key)?"number":"string";row.append(input);form.append(row);
+    });
+    const actions=document.createElement("div");actions.className="dialog-actions";
+    const save=makeButton("שמירת הגדרות","primary-button",async()=>{
+      const changed={};form.querySelectorAll("[data-setting-key]").forEach(input=>{const key=input.dataset.settingKey,type=input.dataset.settingType;changed[key]=type==="boolean"?(input.checked?"1":"0"):type==="number"?String(Math.max(Number(input.min)||0,Math.min(Number(input.max)||10000,Number(input.value)||0))):input.value;});
+      save.disabled=true;save.textContent="שומר…";
+      try{await writeJson("/api/v3/users/"+encodeURIComponent(user.uid||state.loggedInUser.uid)+"/settings","PUT",{settings:changed});showStatus("הגדרות החשבון נשמרו בהצלחה.");await loadUserSettings(user.userslug||state.currentUser);}
+      catch(error){showStatus("שמירת ההגדרות נכשלה: "+error.message,true);save.disabled=false;save.textContent="שמירת הגדרות";}
+    });
+    actions.append(save);form.append(actions);container.append(form);$("forum-content").replaceChildren(container);
+  }
+  async function loadUserEditProfile(userslug){
+    if(!state.loggedInUser){$("login-dialog").showModal();return;}
+    const slug=userslug||state.loggedInUser.userslug||state.loggedInUser.username;
+    if(String(slug)!==String(state.loggedInUser.userslug||state.loggedInUser.username)){showStatus("אפשר לערוך רק את הפרופיל של החשבון המחובר.",true);return;}
+    state.view="user-edit";state.currentUser=slug;setLoading("טוען פרטי פרופיל…");const request=++state.requestId;
+    try{const data=await requestJson("/api/user/"+encodeURIComponent(slug)+"/edit");if(request!==state.requestId)return;renderUserEditProfile(data.user||data);}
+    catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את טופס עריכת הפרופיל: "+error.message,true);renderRetry("טופס עריכת הפרופיל אינו זמין כרגע.");}
+  }
+  function renderUserEditProfile(user){
+    const container=document.createElement("div");container.append(sectionHeading("עריכת פרופיל","הפרטים נשמרים בחשבון הפורום שלך."),makeButton("חזרה לפרופיל","secondary-button back-button",()=>loadUserProfile(user.userslug||state.currentUser)));
+    const form=document.createElement("form");form.className="user-settings-form";
+    [["fullname","שם מלא"],["website","אתר אישי"],["location","מיקום"],["signature","חתימה"],["aboutme","על עצמי"]].forEach(([key,label])=>{
+      if((key==="aboutme"&&user.allowAboutMe===false)||(key==="signature"&&user.allowSignature===false))return;
+      const wrap=document.createElement("label");wrap.className="user-setting-row user-setting-column";const title=document.createElement("span");title.textContent=label;
+      const input=key==="signature"||key==="aboutme"?document.createElement("textarea"):document.createElement("input");if(input.tagName==="TEXTAREA")input.rows=key==="aboutme"?5:3;input.value=String(user[key]||"");input.dataset.profileKey=key;wrap.append(title,input);form.append(wrap);
+    });
+    const actions=document.createElement("div");actions.className="dialog-actions";const save=makeButton("שמירת פרופיל","primary-button",async()=>{
+      const body={};form.querySelectorAll("[data-profile-key]").forEach(input=>body[input.dataset.profileKey]=input.value);save.disabled=true;save.textContent="שומר…";
+      try{await writeJson("/api/v3/users/"+encodeURIComponent(user.uid||state.loggedInUser.uid),"PUT",body);showStatus("פרטי הפרופיל נשמרו.");await loadUserProfile(user.userslug||state.currentUser);}
+      catch(error){showStatus("לא ניתן לשמור את הפרופיל: "+error.message,true);save.disabled=false;save.textContent="שמירת פרופיל";}
+    });actions.append(save);form.append(actions);container.append(form);$("forum-content").replaceChildren(container);
   }
 
   function renderDrafts() {
@@ -3137,15 +3236,17 @@
     wireUserHoverCard();
     // Keep every same-forum link inside this plugin instead of handing it to the
     // host browser. External links retain their normal external-browser behavior.
-    $("forum-content").addEventListener("click", (event) => {
-      const anchor=event.target&&event.target.closest?event.target.closest("a[href]"):null;
+    document.addEventListener("click",(event)=>{
+      const anchor=event.target&&event.target.closest?event.target.closest("#forum-content a[href]"):null;
       if(!anchor||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
-      let target;try{target=new URL(anchor.href,FORUM_BASE_URL+"/");}catch(_){return;}
-      const origin=new URL(FORUM_BASE_URL).origin,prefix=new URL(FORUM_BASE_URL).pathname.replace(/\/$/,"");
-      const internal=target.origin===origin&&(target.pathname===prefix||target.pathname.startsWith(prefix+"/")||/^\/(topic|category|post|user|tag|tags|popular|unread|recent|search|users|groups)(\/|$)/.test(target.pathname));
-      if(!internal)return;event.preventDefault();event.stopPropagation();openNotificationTarget(target.href);
-    });
+      let target;try{target=new URL(anchor.getAttribute("href"),FORUM_BASE_URL+"/");}catch(_){return;}
+      const origin=new URL(FORUM_BASE_URL).origin,prefix=new URL(FORUM_BASE_URL).pathname.replace(/\/$/,""),path=target.pathname;
+      const internal=target.origin===origin&&(path===prefix||path.startsWith(prefix+"/")||/^\/(topic|category|post|user|tag|tags|popular|unread|recent|search|users|groups)(\/|$)/.test(path));
+      if(!internal)return;event.preventDefault();event.stopImmediatePropagation();event.stopPropagation();void openNotificationTarget(target.href);
+    },true);
     $("settings-button").addEventListener("click",openSettings);
+    if($("status-message-close"))$("status-message-close").addEventListener("click",hideStatusToast);
+    if($("text-appearance-button"))$("text-appearance-button").addEventListener("click",()=>{$("settings-dialog").close();loadTextAppearanceSettings();});
     const collapsedKey="otzaria-forum-sidebars-collapsed:v1";
     const setSidebarsCollapsed=(collapsed)=>{
       const layout=$("forum-layout");if(!layout)return;
@@ -3248,8 +3349,9 @@
     await loadState();
     wireUi();
     await checkSession();
-    if (payload && payload.theme) applyTheme(payload.theme);
-    state.lastTick = activeNow() ? Date.now() : null;
+    if(payload&&payload.theme)applyTheme(payload.theme);
+    applyTextAppearance();
+    state.lastTick=activeNow()?Date.now():null;
     if (isBlocked()) return;
     if (!hostAvailable()) {
       $("connection-label").textContent = "תצוגה מקדימה — נדרשת פתיחה באוצריא";
@@ -3283,6 +3385,7 @@
   try { state.themeMode = localStorage.getItem("otzaria-forum-theme") || "system"; } catch (_) {}
   document.documentElement.dataset.forumTheme = state.themeMode;
   if ($("theme-button")) $("theme-button").textContent = state.themeMode === "dark" ? "☾" : state.themeMode === "light" ? "☀" : "◐";
+  applyTextAppearance();
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { tick(); state.lastTick = null; }
     else state.lastTick = activeNow() ? Date.now() : null;
