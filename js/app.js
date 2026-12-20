@@ -30,7 +30,11 @@
     lastChatMessageSignature: "",
     historyApplying: false,
     themeMode: "system",
-    chatRefreshNotice: false
+    chatRefreshNotice: false,
+    searchIn: "titlesposts",
+    searchSort: "relevance",
+    searchPage: 1,
+    searchPageCount: 1
   };
 
   function localDayKey(date = new Date()) {
@@ -893,9 +897,12 @@
     }
   }
 
-  async function searchForum(term) {
+  async function searchForum(term, options = {}) {
     const query = term.trim();
     if (!query) return loadRecent();
+    if (options.in) state.searchIn = options.in;
+    if (options.sort) state.searchSort = options.sort;
+    state.searchPage = Number(options.page || 1);
     pushForumHistory("/search/" + encodeURIComponent(query));
     state.view = "search";
     updateTabs();
@@ -903,8 +910,10 @@
     setLoading("מחפש בפורום…");
     const request = ++state.requestId;
     try {
-      const data = await requestJson("/api/search?term=" + encodeURIComponent(query));
+      const params = new URLSearchParams({ term: query, in: state.searchIn, sortBy: state.searchSort, sortDirection: "desc", page: String(state.searchPage), itemsPerPage: "20" });
+      const data = await requestJson("/api/search?" + params.toString());
       if (request !== state.requestId) return;
+      state.searchPageCount = Math.max(1, Number(data.pageCount || data.pagination && data.pagination.pageCount || 1));
       renderSearchResults(data, query);
     } catch (error) {
       if (request !== state.requestId) return;
@@ -2056,12 +2065,26 @@
     posts.forEach((post) => {
       const topic = post.topic || post;
       const tid = topic.tid || topic.topic_id || post.tid;
-      if (tid && !seen.has(String(tid))) {
-        seen.add(String(tid));
-        topics.push(topic);
-      }
+      if (tid && !seen.has(String(tid))) { seen.add(String(tid)); topics.push(topic); }
     });
     renderTopics(topics, "תוצאות חיפוש: " + query);
+    const toolbar = document.createElement("div"); toolbar.className = "search-advanced-toolbar";
+    const inSelect = document.createElement("select"); inSelect.setAttribute("aria-label", "תחום החיפוש");
+    [["titlesposts","כותרות ותוכן"],["titles","כותרות בלבד"],["posts","תוכן הודעות בלבד"],["bookmarks","סימניות"]].forEach(([value,label]) => { const option=document.createElement("option"); option.value=value; option.textContent=label; inSelect.append(option); });
+    inSelect.value = state.searchIn;
+    inSelect.addEventListener("change", () => searchForum(query,{in:inSelect.value,page:1}));
+    const sortSelect = document.createElement("select"); sortSelect.setAttribute("aria-label", "מיון תוצאות");
+    [["relevance","רלוונטיות"],["timestamp","תאריך"],["votes","הצבעות"],["topic.postcount","מספר תגובות"],["topic.viewcount","מספר צפיות"],["topic.title","כותרת"]].forEach(([value,label]) => { const option=document.createElement("option"); option.value=value; option.textContent=label; sortSelect.append(option); });
+    sortSelect.value=state.searchSort;
+    sortSelect.addEventListener("change",()=>searchForum(query,{sort:sortSelect.value,page:1}));
+    toolbar.append(inSelect,sortSelect);
+    if(state.searchPageCount>1){
+      const pageInfo=document.createElement("span"); pageInfo.textContent="עמוד "+state.searchPage+" מתוך "+state.searchPageCount;
+      const previous=makeButton("הקודם","secondary-button",()=>searchForum(query,{page:Math.max(1,state.searchPage-1)})); previous.disabled=state.searchPage<=1;
+      const next=makeButton("הבא","secondary-button",()=>searchForum(query,{page:Math.min(state.searchPageCount,state.searchPage+1)})); next.disabled=state.searchPage>=state.searchPageCount;
+      toolbar.append(previous,pageInfo,next);
+    }
+    $("forum-content").insertBefore(toolbar,$("forum-content").firstChild);
     if (!topics.length) showStatus("החיפוש הסתיים, אך לא נמצאו דיונים תואמים.");
   }
 
