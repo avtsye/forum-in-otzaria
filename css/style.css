@@ -696,3 +696,5 @@ body,.app-shell,.forum-stage,.forum-content{
 .user-filter-bar select{min-width:150px}
 .voter-row{display:flex;align-items:center;gap:10px;padding:8px;border-bottom:1px solid var(--color-outline-variant)}
 @media(max-width:520px){.forum-search-options{grid-template-columns:1fr}}
+
+.vote-total-button{border:0;background:transparent;color:var(--color-on-surface-variant);font:inherit;font-size:12px;cursor:pointer;padding:3px 5px;border-radius:var(--radius-sm)}.vote-total-button:hover{background:var(--color-surface-container-high)}.forum-search-dialog-form>label{font-size:13px;color:var(--color-on-surface-variant)}
