@@ -1871,14 +1871,21 @@
   }
 
   function updateTabs() {
-    document.querySelectorAll("[data-forum-view]").forEach(button=>{const v=button.dataset.forumView;const active=(v==="categories"&&state.view==="categories")||(v==="unread"&&state.view==="unread")||(v==="recent"&&state.view==="recent")||(v==="popular"&&state.view==="popular")||(v==="tags"&&(state.view==="tags"||state.view==="tag"))||(v==="guides"&&state.view==="guides")||(v==="users"&&(state.view==="users"||state.view==="user"||state.view==="user-activity"))||(v==="groups"&&state.view==="groups")||(v==="notifications"&&state.view==="notifications")||(v==="chats"&&(state.view==="chats"||state.view==="chat-room"))||(v==="account"&&state.view==="user");button.classList.toggle("active",active);});
-    if ($("unread-tab")) $("unread-tab").classList.toggle("active", state.view === "unread");
-    if ($("chats-tab")) $("chats-tab").classList.toggle("active", state.view === "chats" || state.view === "chat-room");
-    $("recent-tab").classList.toggle("active", state.view === "recent");
-    $("categories-tab").classList.toggle("active", state.view === "categories");
-    if ($("guides-tab")) $("guides-tab").classList.toggle("active", state.view === "guides");
-    $("users-tab").classList.toggle("active", state.view === "users" || state.view === "user" || state.view === "user-activity");
-    ["popular","tags","groups","notifications"].forEach((name) => $(name + "-tab").classList.toggle("active", state.view === name || (name === "tags" && state.view === "tag")));
+    document.querySelectorAll("[data-forum-view]").forEach(button => {
+      const v = button.dataset.forumView;
+      const active = (v === "categories" && state.view === "categories") ||
+        (v === "unread" && state.view === "unread") ||
+        (v === "recent" && state.view === "recent") ||
+        (v === "popular" && state.view === "popular") ||
+        (v === "tags" && (state.view === "tags" || state.view === "tag")) ||
+        (v === "guides" && state.view === "guides") ||
+        (v === "users" && (state.view === "users" || state.view === "user" || state.view === "user-activity")) ||
+        (v === "groups" && state.view === "groups") ||
+        (v === "notifications" && state.view === "notifications") ||
+        (v === "chats" && (state.view === "chats" || state.view === "chat-room")) ||
+        (v === "account" && state.view === "user");
+      button.classList.toggle("active", active);
+    });
   }
 
   function renderRetry(message) {
