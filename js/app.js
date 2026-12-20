@@ -667,7 +667,7 @@
   function renderRichContent(target, content) {
     const source = safeText(content);
     if (!source) return;
-    const hasRenderedHtml = /<\/?(?:p|div|br|strong|b|em|i|u|s|blockquote|ul|ol|li|code|pre|a|img|h[1-6]|table|hr)\b/i.test(source);
+    const hasRenderedHtml = /<\/?(?:p|div|br|strong|b|em|i|u|s|blockquote|ul|ol|li|code|pre|a|img|h[1-6]|table|hr|details|summary)\b/i.test(source);
     const markup = hasRenderedHtml ? source : markdownToHtml(source);
     const parsed = new DOMParser().parseFromString(markup, "text/html");
     const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","DEL","BLOCKQUOTE","UL","OL","LI","CODE","PRE","A","IMG","SPAN","DIV","H1","H2","H3","HR","TABLE","THEAD","TBODY","TR","TH","TD","SUB","SUP","DETAILS","SUMMARY"]);
@@ -2851,7 +2851,7 @@
       openNotificationTarget(anchor.href);
     });
     $("settings-button").addEventListener("click",openSettings);
-    if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-toggle").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-toggle").title=collapsed?"הצגת סרגלי הצד":"כיווץ סרגלי הצד";});
+    if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const mobile=window.matchMedia&&window.matchMedia("(max-width: 620px)").matches;if(mobile){const opened=layout.classList.toggle("sidebars-open-mobile");$("sidebar-toggle").setAttribute("aria-expanded",opened?"true":"false");$("sidebar-toggle").title=opened?"סגירת סרגל הניווט":"הצגת סרגל הניווט";}else{const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-toggle").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-toggle").title=collapsed?"הצגת סרגלי הצד":"כיווץ סרגלי הצד";}});
     document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")loadNotifications();else if(v==="chats")loadChats();else if(v==="guides")loadCategory(13,"guides","מדריכים");else if(v==="account"){if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();}}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
     if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
