@@ -1024,7 +1024,12 @@
       card.append(meta, body);
       const tid = post.tid || post.topic && post.topic.tid;
       if (tid) {
-        const open = makeButton("פתיחת הדיון", "secondary-button", () => openTopic(post.topic || { tid, title: post.topicTitle || "דיון" }));
+        const open = makeButton("פתיחה בהודעה הזאת", "secondary-button", () => openTopic({
+          ...(post.topic || {}),
+          tid,
+          title: post.topicTitle || post.topic && post.topic.title || "דיון",
+          targetIndex: postIndex > 0 ? postIndex : Number(post.topic && post.topic.targetIndex || 0)
+        }));
         card.append(open);
       }
       list.append(card);
