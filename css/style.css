@@ -383,3 +383,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 
 .topic-sort-label{color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);font-weight:600}
 .topic-sort-select{min-height:var(--tap-target,40px);padding:var(--space-xs,4px) var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
+
+.new-topic-trigger{margin-block:var(--space-sm,8px) var(--space-md,12px)}
+.new-topic-form{display:grid;gap:var(--space-sm,8px);margin-block:var(--space-md,12px);padding:var(--space-lg,20px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface-container-low)}
+.new-topic-form h2{margin:0;font-size:var(--text-title,18px)}
+.new-topic-form input,.new-topic-form textarea{width:100%;box-sizing:border-box;min-height:var(--tap-target,40px);padding:var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
+.new-topic-form textarea{resize:vertical;min-height:9em}
+.new-topic-actions{display:flex;gap:var(--space-sm,8px);flex-wrap:wrap}
