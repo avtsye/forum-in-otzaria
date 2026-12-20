@@ -781,7 +781,7 @@ body,.app-shell,.forum-stage,.forum-content{
 .profile-status-options button{display:flex;align-items:center;gap:7px;min-height:34px;padding:5px 8px;border:0;border-radius:5px;background:transparent;color:var(--color-on-surface);font:inherit;font-size:12px;text-align:start}
 .profile-status-options button.selected{background:var(--color-secondary-container);font-weight:700}
 .presence-dot{width:8px;height:8px;border-radius:50%;background:var(--color-outline)}
-.presence-dot.online{background:#2eaa65}.presence-dot.away{background:#d89b27}.presence-dot.dnd{background:#c84b4b}.presence-dot.invisible{background:var(--color-outline)}
+.presence-dot.online{background:var(--color-primary)}.presence-dot.away{background:var(--color-tertiary)}.presence-dot.dnd{background:var(--color-error)}.presence-dot.invisible{background:var(--color-outline)}
 .profile-logout{color:var(--color-error)}
 .terms-document{max-width:900px;margin-inline:auto;padding:20px 24px;border:1px solid var(--color-outline-variant);border-radius:8px;background:var(--color-surface);line-height:1.85}
 .terms-document h1,.terms-document h2,.terms-document h3,.terms-document h4{margin:1.35em 0 .55em;line-height:1.4}
@@ -812,3 +812,5 @@ body,.app-shell,.forum-stage,.forum-content{
   .forum-layout.sidebars-open-mobile.sidebars-collapsed .sidebar-profile-identity{display:flex!important}
   .forum-layout.sidebars-open-mobile.sidebars-collapsed .profile-chevron{display:inline!important}
 }
+.sidebar-toggle{display:none}
+@media(max-width:620px){.sidebar-toggle{display:inline-flex;align-items:center;justify-content:center}}
