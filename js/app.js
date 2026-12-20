@@ -2420,12 +2420,12 @@
       body.className = "post-body";
       renderRichContent(body, post.content || post.rawContent || "");
       const postTextLength = htmlToText(post.content || post.rawContent || "").length;
-      appendPostAttachments(card,post);
       if (postTextLength > 1800) {
         body.classList.add("post-body-collapsed");
         const expandPost = makeButton("הצג את ההודעה המלאה", "secondary-button post-expand-button", () => { const collapsed = body.classList.toggle("post-body-collapsed"); expandPost.textContent = collapsed ? "הצג את ההודעה המלאה" : "צמצם הודעה"; });
         card.append(postMeta, body, expandPost);
       } else card.append(postMeta, body);
+      appendPostAttachments(card,post);
       const postActions = document.createElement("div");
       postActions.className = "post-actions";
       const quoteButton = makeButton("ציטוט", "secondary-button post-quote-button", () => {
