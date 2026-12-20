@@ -2912,6 +2912,9 @@
   function refreshCurrent() {
     if (isBlocked()) return;
     if (state.view === "unread") return loadUnread();
+    if (state.view === "terms") return loadForumTerms();
+    if (state.view === "unsolved") return loadUnsolved();
+    if (state.view === "drafts") return renderDrafts();
     if (state.view === "chats") return loadChats();
     if (state.view === "chat-room" && state.currentChatRoom) return openChatRoom(state.currentChatRoom);
     if (state.view === "categories") return loadCategories();
@@ -3099,6 +3102,7 @@
     });
     $("settings-button").addEventListener("click",openSettings);
     if($("sidebar-collapse-button"))$("sidebar-collapse-button").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-collapse-button").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-collapse-button").title=collapsed?"הרחבת שני סרגלי הצד":"כיווץ שני סרגלי הצד";$("sidebar-collapse-button").querySelector(".sidebar-label").textContent=collapsed?"הרחבת סרגלים":"כיווץ סרגלים";});
+    if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const opened=layout.classList.toggle("sidebars-open-mobile");$("sidebar-toggle").setAttribute("aria-expanded",opened?"true":"false");$("sidebar-toggle").title=opened?"הסתרת סרגלי הצד":"הצגת סרגלי הצד";});
     document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="terms")loadForumTerms();else if(v==="unsolved")loadUnsolved();else if(v==="drafts")renderDrafts();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")openSidebarPreview("notifications");else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
     if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
