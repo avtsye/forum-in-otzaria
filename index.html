@@ -5,10 +5,23 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>פורום אוצריא</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css" referrerpolicy="no-referrer">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="icon-inbox" viewBox="0 0 24 24"><path d="M4 4h16l2 10v5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-5z"/><path d="M2 14h6l2 3h4l2-3h6"/></symbol>
+    <symbol id="icon-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-7"/></symbol>
+    <symbol id="icon-tags" viewBox="0 0 24 24"><path d="M20 13 13 20 3 10V3h7z"/><circle cx="7.5" cy="7.5" r="1"/></symbol>
+    <symbol id="icon-book" viewBox="0 0 24 24"><path d="M4 4.5A2.5 2.5 0 0 1 6.5 2H20v18H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 4.5v15A2.5 2.5 0 0 1 6.5 17H20"/></symbol>
+    <symbol id="icon-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="icon-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 7 0 0 1 14 0v1z"/><path d="M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14a5.5 5.5 0 0 1 4 5.3V20"/></symbol>
+    <symbol id="icon-group" viewBox="0 0 24 24"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2"/><circle cx="19" cy="10" r="2"/><path d="M6 21v-2a6 6 0 0 1 12 0v2zM1 20v-1a4 4 0 0 1 4-4M23 20v-1a4 4 0 0 0-4-4"/></symbol>
+    <symbol id="icon-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+    <symbol id="icon-message" viewBox="0 0 24 24"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-3 2 1-5.5A8.5 8.5 0 1 1 21 11.5z"/><path d="M8 11h8M8 15h5"/></symbol>
+    <symbol id="icon-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+  </svg>
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
@@ -31,12 +44,20 @@
     <div class="forum-layout" id="forum-layout">
       <aside class="forum-sidebar forum-sidebar-right" aria-label="ניווט בפורום">
         <div class="sidebar-heading">ניווט בפורום</div>
-        <button type="button" data-forum-view="categories" class="sidebar-nav-item" title="דף הבית" aria-label="דף הבית"><i class="sidebar-icon fa fa-home" aria-hidden="true"></i><span class="sidebar-label">דף הבית</span></button>
-        <button type="button" data-forum-view="recent" class="sidebar-nav-item" title="פוסטים אחרונים" aria-label="פוסטים אחרונים"><i class="sidebar-icon fa fa-clock-o" aria-hidden="true"></i><span class="sidebar-label">פוסטים אחרונים</span></button>
-        <button type="button" data-forum-view="unread" class="sidebar-nav-item" title="לא נקראו" aria-label="לא נקראו"><i class="sidebar-icon fa fa-inbox" aria-hidden="true"></i><span class="sidebar-label">לא נקראו</span><span class="sidebar-count" id="sidebar-unread-count" hidden></span></button>
-        <button type="button" data-forum-view="popular" class="sidebar-nav-item" title="פופולרי" aria-label="פופולרי"><i class="sidebar-icon fa fa-line-chart" aria-hidden="true"></i><span class="sidebar-label">פופולרי</span></button>
-        <button type="button" data-forum-view="tags" class="sidebar-nav-item" title="תגיות" aria-label="תגיות"><i class="sidebar-icon fa fa-tags" aria-hidden="true"></i><span class="sidebar-label">תגיות</span></button>
-        <button type="button" data-forum-view="guides" class="sidebar-nav-item" title="מדריכים" aria-label="מדריכים"><i class="sidebar-icon fa fa-book" aria-hidden="true"></i><span class="sidebar-label">מדריכים</span></button>
+        <button type="button" data-forum-view="categories" class="sidebar-nav-item" title="דף הבית" aria-label="דף הבית"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-home"></use></svg><span class="sidebar-label">דף הבית</span></button>
+        <button type="button" data-forum-view="recent" class="sidebar-nav-item" title="פוסטים אחרונים" aria-label="פוסטים אחרונים"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-clock"></use></svg><span class="sidebar-label">פוסטים אחרונים</span></button>
+        <button type="button" data-forum-view="unread" class="sidebar-nav-item" title="לא נקראו" aria-label="לא נקראו"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-inbox"></use></svg><span class="sidebar-label">לא נקראו</span><span class="sidebar-count" id="sidebar-unread-count" hidden></span></button>
+        <button type="button" data-forum-view="popular" class="sidebar-nav-item" title="פופולרי" aria-label="פופולרי"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-chart"></use></svg><span class="sidebar-label">פופולרי</span></button>
+        <button type="button" data-forum-view="tags" class="sidebar-nav-item" title="תגיות" aria-label="תגיות"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-tags"></use></svg><span class="sidebar-label">תגיות</span></button>
+        <button type="button" data-forum-view="guides" class="sidebar-nav-item" title="מדריכים" aria-label="מדריכים"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-book"></use></svg><span class="sidebar-label">מדריכים</span></button>
+        <div class="sidebar-divider" role="separator"></div>
+        <div class="sidebar-heading sidebar-section-label">קהילה וחשבון</div>
+        <button type="button" id="sidebar-search-open" class="sidebar-nav-item" title="חיפוש" aria-label="חיפוש"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-search"></use></svg><span class="sidebar-label">חיפוש</span></button>
+        <button type="button" data-forum-view="users" class="sidebar-nav-item" title="משתמשים" aria-label="משתמשים"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-users"></use></svg><span class="sidebar-label">משתמשים</span></button>
+        <button type="button" data-forum-view="groups" class="sidebar-nav-item" title="קבוצות" aria-label="קבוצות"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-group"></use></svg><span class="sidebar-label">קבוצות</span></button>
+        <button type="button" data-forum-view="notifications" class="sidebar-nav-item" title="התראות" aria-label="התראות"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-bell"></use></svg><span class="sidebar-label">התראות</span><span class="sidebar-count" id="sidebar-notification-count" hidden></span></button>
+        <button type="button" data-forum-view="chats" class="sidebar-nav-item" title="צ׳אטים" aria-label="צ׳אטים"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-message"></use></svg><span class="sidebar-label">צ׳אטים</span><span class="sidebar-count" id="sidebar-chat-count" hidden></span></button>
+        <button type="button" data-forum-view="account" class="sidebar-nav-item" title="החשבון שלי" aria-label="החשבון שלי"><svg class="sidebar-icon" aria-hidden="true"><use href="#icon-user"></use></svg><span class="sidebar-label">החשבון שלי</span></button>
       </aside>
       <main class="forum-stage">
       <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
@@ -53,15 +74,6 @@
         </div>
       </section>
       </main>
-      <aside class="forum-sidebar forum-sidebar-left" aria-label="קהילה וחשבון">
-        <div class="sidebar-heading">קהילה וחשבון</div>
-        <button type="button" id="sidebar-search-open" class="sidebar-nav-item" title="חיפוש" aria-label="חיפוש"><i class="sidebar-icon fa fa-search" aria-hidden="true"></i><span class="sidebar-label">חיפוש</span></button>
-        <button type="button" data-forum-view="users" class="sidebar-nav-item" title="משתמשים" aria-label="משתמשים"><i class="sidebar-icon fa fa-users" aria-hidden="true"></i><span class="sidebar-label">משתמשים</span></button>
-        <button type="button" data-forum-view="groups" class="sidebar-nav-item" title="קבוצות" aria-label="קבוצות"><i class="sidebar-icon fa fa-users" aria-hidden="true"></i><span class="sidebar-label">קבוצות</span></button>
-        <button type="button" data-forum-view="notifications" class="sidebar-nav-item" title="התראות" aria-label="התראות"><i class="sidebar-icon fa fa-bell" aria-hidden="true"></i><span class="sidebar-label">התראות</span><span class="sidebar-count" id="sidebar-notification-count" hidden></span></button>
-        <button type="button" data-forum-view="chats" class="sidebar-nav-item" title="צ׳אטים" aria-label="צ׳אטים"><i class="sidebar-icon fa fa-comments" aria-hidden="true"></i><span class="sidebar-label">צ׳אטים</span><span class="sidebar-count" id="sidebar-chat-count" hidden></span></button>
-        <button type="button" data-forum-view="account" class="sidebar-nav-item" title="החשבון שלי" aria-label="החשבון שלי"><i class="sidebar-icon fa fa-user" aria-hidden="true"></i><span class="sidebar-label">החשבון שלי</span></button>
-      </aside>
     </div>
 
     <footer class="usage-bar">
