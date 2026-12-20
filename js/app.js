@@ -2276,9 +2276,11 @@
             const replies = Array.isArray(payload.replies) ? payload.replies : [];
             repliesContainer = document.createElement("div");
             repliesContainer.className = "post-inline-replies";
-            replies.forEach(reply => {
+            const appendReply = (reply, depth = 0) => {
               const replyCard = document.createElement("article");
               replyCard.className = "post-inline-reply";
+              replyCard.style.marginInlineStart = Math.min(depth, 5) * 14 + "px";
+              if (reply.index !== undefined) replyCard.dataset.postIndex = String(reply.index);
               const replyMeta = document.createElement("div");
               replyMeta.className = "post-inline-reply-meta";
               replyMeta.append(createAvatar(reply.user, "small"));
@@ -2292,14 +2294,20 @@
               replyBody.className = "post-body";
               renderRichContent(replyBody, reply.content || reply.sourceContent || "");
               replyCard.append(replyMeta, replyBody);
+              const quoteReply = makeButton("ציטוט תגובה", "secondary-button post-action-button", () => {
+                const editor = replySection.querySelector("textarea");
+                if (!editor) { showStatus("עורך התגובה אינו זמין.", true); return; }
+                const quoted = htmlToText(reply.content || reply.sourceContent || "").trim();
+                if (!quoted) return;
+                insertAtCursor(editor, (editor.value.trim() ? "\n\n" : "") + (userName(reply.user) || "משתמש") + " כתב בתגובה:\n" + quoted.split("\n").map(line => "> " + line).join("\n") + "\n\n");
+                editor.focus();
+              });
+              replyCard.append(quoteReply);
               repliesContainer.append(replyCard);
-            });
-            if (!replies.length) {
-              const emptyReplies = document.createElement("p");
-              emptyReplies.className = "empty-state";
-              emptyReplies.textContent = "לא נמצאו תגובות ישירות להודעה הזאת.";
-              repliesContainer.append(emptyReplies);
-            }
+              const nested = Array.isArray(reply.replies) ? reply.replies : Array.isArray(reply.children) ? reply.children : [];
+              nested.forEach(child => appendReply(child, depth + 1));
+            };
+            replies.forEach(reply => appendReply(reply));
             card.append(repliesContainer);
             repliesButton.textContent = "הסתר תגובות";
           } catch (error) {
