@@ -626,7 +626,7 @@ body,.app-shell,.forum-stage,.forum-content{
 
 
 /* Two-sided navigation and interactive spoilers */
-.forum-layout{display:grid;grid-template-columns:232px minmax(0,1fr) 224px;grid-template-areas:"right main left";direction:rtl;flex:1;min-height:0;overflow:hidden;background:var(--color-surface)}
+.forum-layout{position:relative;display:grid;grid-template-columns:232px minmax(0,1fr) 224px;grid-template-areas:"right main left";direction:rtl;flex:1;min-height:0;overflow:hidden;background:var(--color-surface)}
 .forum-layout>.forum-stage{grid-area:main;min-width:0;min-height:0;height:100%;overflow:hidden}
 .forum-sidebar{min-width:0;overflow-y:auto;padding:var(--space-md,16px) var(--space-sm,10px);background:var(--color-surface-container-low);border-inline-start:1px solid var(--color-outline-variant);display:flex;flex-direction:column;gap:4px}
 .forum-sidebar-right{grid-area:right;border-inline-start:1px solid var(--color-outline-variant);border-inline-end:0}
@@ -650,4 +650,4 @@ body,.app-shell,.forum-stage,.forum-content{
 .forum-spoiler[open]>summary::before{content:"−"}
 .forum-spoiler-content{padding:10px 12px;border-top:1px solid var(--color-outline-variant)}
 @media(max-width:900px){.forum-layout{grid-template-columns:190px minmax(0,1fr) 0;grid-template-areas:"right main left"}.forum-sidebar-left{display:none}.sidebars-collapsed{grid-template-columns:0 minmax(0,1fr) 0}}
-@media(max-width:620px){.forum-layout{grid-template-columns:0 minmax(0,1fr) 0;grid-template-areas:"right main left"}.forum-sidebar{display:none}.sidebar-toggle{display:inline-flex}}
+@media(max-width:620px){.forum-layout{grid-template-columns:0 minmax(0,1fr) 0;grid-template-areas:"right main left"}.forum-sidebar{display:none}.forum-layout.sidebars-open-mobile .forum-sidebar-right{display:flex;position:absolute;inset-block:0;right:0;width:min(84vw,280px);z-index:40;box-shadow:0 8px 28px rgba(0,0,0,.18)}.sidebar-toggle{display:inline-flex}}
