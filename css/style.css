@@ -612,3 +612,14 @@ body,.app-shell,.forum-stage,.forum-content{
   .post-card{margin-inline-start:.75rem!important;padding:.85rem .75rem 1rem!important}
   .topic-card{padding:.85rem .25rem!important}
 }
+
+/* Post metadata, Hebrew dates, vote totals and sticky topic heading */
+.post-date-details{display:inline-flex;align-items:center;gap:var(--space-xs,6px);flex-wrap:wrap;color:var(--color-on-surface-variant);font-size:var(--text-meta,12px)}
+.post-date-details time{font-variant-numeric:tabular-nums}.post-relative-date{font-weight:650;color:var(--color-primary)}
+.post-date-details>*+*::before{content:"·";margin-inline-end:var(--space-xs,4px);color:var(--color-outline)}
+.topic-date-details{flex-basis:100%;display:block}.topic-date-details .post-date-details{margin-top:2px}
+.post-vote-counts{display:inline-flex;align-items:center;gap:var(--space-sm,10px);margin-inline-start:auto;font-size:var(--text-meta,12px);color:var(--color-on-surface-variant)}
+.post-like-count,.post-dislike-count{white-space:nowrap;font-variant-numeric:tabular-nums}
+.topic-view .topic-header{position:sticky;top:0;z-index:20;margin-inline:calc(-1 * var(--space-md,16px));padding:var(--space-md,16px);background:var(--color-surface);background:color-mix(in srgb,var(--color-surface) 96%,transparent);backdrop-filter:blur(10px);box-shadow:0 1px 0 var(--color-outline-variant)}
+.topic-view .topic-header h1{overflow-wrap:anywhere}.forum-user-link{color:var(--color-primary);text-decoration:none}
+.forum-user-link:hover,.forum-user-link:focus-visible{text-decoration:underline;text-underline-offset:2px}.post-body a[title]{cursor:pointer}
