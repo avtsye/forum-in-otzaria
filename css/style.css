@@ -380,3 +380,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .chat-message-action{font-size:var(--text-meta,12px);padding:var(--space-xs,4px) var(--space-sm,8px)}
 .chat-message-edit-form{display:grid;gap:var(--space-sm,8px);margin-top:var(--space-sm,8px)}
 .chat-message-edit-form textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:4em;padding:var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
+
+.topic-sort-label{color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);font-weight:600}
+.topic-sort-select{min-height:var(--tap-target,40px);padding:var(--space-xs,4px) var(--space-md,12px);border:1px solid var(--color-outline);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);color:var(--color-on-surface);font:inherit}
