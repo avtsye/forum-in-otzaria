@@ -814,3 +814,24 @@ body,.app-shell,.forum-stage,.forum-content{
 }
 .sidebar-toggle{display:none}
 @media(max-width:620px){.sidebar-toggle{display:inline-flex;align-items:center;justify-content:center}}
+
+/* 0.34.0 — non-layout toast, media resilience and bundled Font Awesome glyphs */
+.status-message{
+  position:fixed;left:var(--space-md,16px);bottom:calc(var(--usage-bar-height,52px) + var(--space-md,16px));
+  z-index:1000;width:min(420px,calc(100vw - 32px));max-width:calc(100vw - 32px);
+  display:block;padding:12px 16px;border:1px solid var(--color-outline-variant);
+  border-radius:var(--radius-lg,var(--radius));background:var(--color-surface-container-high);
+  color:var(--color-on-surface);box-shadow:0 8px 28px rgba(0,0,0,.18);line-height:1.55;
+}
+.status-message[hidden]{display:none}
+.status-message[data-error="true"]{background:var(--color-error-container);color:var(--color-on-error-container);border-color:var(--color-error)}
+.toolbar-icon{display:inline-block;width:18px;height:18px;vertical-align:middle;fill:currentColor}
+.sidebar-icon{display:inline-block;width:18px;height:18px;min-width:18px;vertical-align:middle;fill:currentColor}
+.forum-layout>.forum-stage{min-width:0;width:100%;margin:0}
+.forum-stage>.status-message{flex:none}
+.forum-inline-image{display:block;max-width:min(100%,720px);max-height:560px;width:auto;height:auto;object-fit:contain;margin:10px 0;border-radius:var(--radius-md,var(--radius));}
+.forum-image-fallback{display:inline-flex;align-items:center;gap:6px;padding:8px 10px;border:1px dashed var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));color:var(--color-on-surface-variant);font-size:var(--text-meta,12px)}
+.settings-reset-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0;padding:12px;border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));}
+.settings-reset-row>div{display:flex;flex-direction:column;gap:3px}
+.settings-reset-row small{color:var(--color-on-surface-variant);font-size:var(--text-meta,12px)}
+.post-user-group{background:var(--user-group-bg,var(--color-secondary-container));color:var(--user-group-fg,var(--color-on-secondary-container));border-color:var(--user-group-bg,var(--color-outline-variant))}
