@@ -157,8 +157,12 @@
 
   function pushForumHistory(path) {
     if (state.historyApplying || !path) return;
-    try { const token = "#forum=" + encodeURIComponent(path); if (location.hash !== token) history.pushState({ forumPlugin: true }, "", token); }
-    catch (error) { console.warn("[פורום אוצריא] history", error); }
+    try {
+      const content = $("forum-content");
+      history.replaceState({ ...(history.state || {}), forumScrollTop: content ? content.scrollTop : 0 }, "", location.href);
+      const token = "#forum=" + encodeURIComponent(path);
+      if (location.hash !== token) history.pushState({ forumPlugin: true, forumScrollTop: 0 }, "", token);
+    } catch (error) { console.warn("[פורום אוצריא] history", error); }
   }
   async function restoreForumHistory() {
     const match = location.hash.match(/^#forum=(.*)$/); if (!match) return;
@@ -168,7 +172,10 @@
       if (path.startsWith("/chat/")) await openChatRoom(decodeURIComponent(path.slice(6)));
       else if (path.startsWith("/search/")) await searchForum(decodeURIComponent(path.slice(8)));
       else await openNotificationTarget(new URL(path, FORUM_BASE_URL).toString());
-    } finally { state.historyApplying = false; }
+    } finally {
+      requestAnimationFrame(() => { const content = $("forum-content"); if (content && history.state && Number.isFinite(Number(history.state.forumScrollTop))) content.scrollTop = Number(history.state.forumScrollTop); });
+      state.historyApplying = false;
+    }
   }
   function toggleThemeMode() {
     const next = state.themeMode === "dark" ? "light" : state.themeMode === "light" ? "system" : "dark";
@@ -1055,6 +1062,16 @@
     actions.append(makeButton("דיונים של המשתמש", "secondary-button", () => loadUserActivity(user.userslug, "topics")));
     actions.append(makeButton("הודעות של המשתמש", "secondary-button", () => loadUserActivity(user.userslug, "posts")));
     if (state.loggedInUser && Number(user.uid) && Number(user.uid) !== Number(state.loggedInUser.uid)) {
+      const followUserButton = makeButton(user.isFollowing ? "הפסק מעקב אחר המשתמש" : "עקוב אחר המשתמש", "secondary-button", async () => {
+        followUserButton.disabled = true;
+        try {
+          await writeJson("/api/v3/users/" + encodeURIComponent(user.uid) + "/follow", user.isFollowing ? "DELETE" : "PUT", {});
+          user.isFollowing = !user.isFollowing;
+          followUserButton.textContent = user.isFollowing ? "הפסק מעקב אחר המשתמש" : "עקוב אחר המשתמש";
+          showStatus(user.isFollowing ? "התחלת לעקוב אחר המשתמש." : "המעקב אחר המשתמש הופסק.", false);
+        } catch (error) { followUserButton.disabled = false; showStatus("לא ניתן לעדכן מעקב אחר המשתמש: " + error.message, true); }
+      });
+      actions.append(followUserButton);
       actions.append(makeButton("פתיחת צ׳אט פרטי", "primary-button", () => startChatWithUser(user)));
     }
     actions.append(makeButton("פתיחת פרופיל באתר", "secondary-button", () => openExternal("/user/" + encodeURIComponent(user.userslug || user.username))));
