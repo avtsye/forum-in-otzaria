@@ -403,8 +403,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .categories-filter-toolbar {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(170px, 240px);
-  gap: var(--space-3, 12px);
-  margin-block: var(--space-3, 12px);
+  gap: var(--space-smd);
+  margin-block: var(--space-smd);
 }
 .categories-filter-search,
 .categories-filter-select {
@@ -412,9 +412,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
   width: 100%;
 }
 .categories-filter-summary {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  margin-block-end: var(--space-2, 8px);
+  color: var(--color-on-surface-variant);
+  font-size: inherit;
+  opacity: 0.8;
+  margin-block-end: var(--space-sm);
 }
 @media (max-width: 560px) {
   .categories-filter-toolbar { grid-template-columns: 1fr; }
