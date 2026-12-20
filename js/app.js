@@ -17,6 +17,7 @@
     returnView: "recent",
     currentTopic: null,
     currentUser: null,
+    currentUserSection: "joindate",
     currentTag: null,
     loggedInUser: null,
     csrfToken: "",
@@ -918,16 +919,18 @@
     return data.users || data.results || data.data || [];
   }
 
-  async function loadUsers(term = "") {
+  async function loadUsers(term = "", section = state.currentUserSection || "joindate") {
+    state.currentUserSection = section;
+    pushForumHistory("/users?section=" + encodeURIComponent(section) + (term ? "&term=" + encodeURIComponent(term) : ""));
     state.view = "users";
     updateTabs();
     showStatus("");
     setLoading("טוען את רשימת המשתמשים…");
     const request = ++state.requestId;
     try {
-      const data = await requestJson("/api/users?section=joindate" + (term ? "&term=" + encodeURIComponent(term) : ""));
+      const data = await requestJson("/api/users?section=" + encodeURIComponent(section) + (term ? "&term=" + encodeURIComponent(term) : ""));
       if (request !== state.requestId) return;
-      renderUsers(normalizeUsers(data), data.userCount, term);
+      renderUsers(normalizeUsers(data), data.userCount, term, section);
       $("connection-label").textContent = "רשימת המשתמשים מהפורום המקורי";
     } catch (error) {
       if (request !== state.requestId) return;
@@ -936,9 +939,14 @@
     }
   }
 
-  function renderUsers(users, count, term) {
+  function renderUsers(users, count, term, section = "joindate") {
     const container = document.createElement("div");
     container.append(sectionHeading("משתמשי הפורום", count ? Number(count).toLocaleString("he-IL") + " משתמשים" : "חיפוש משתמשים בפורום המקורי"));
+    const sectionSelect = document.createElement("select"); sectionSelect.className = "user-section-filter"; sectionSelect.setAttribute("aria-label", "מיון וסינון משתמשים");
+    [["joindate","הצטרפו לאחרונה"],["online","מחוברים כעת"],["sort-posts","לפי מספר הודעות"],["sort-reputation","לפי מוניטין"]].forEach(([value,label]) => { const option=document.createElement("option"); option.value=value; option.textContent=label; sectionSelect.append(option); });
+    sectionSelect.value = section;
+    sectionSelect.addEventListener("change", () => loadUsers(term || "", sectionSelect.value));
+    container.append(sectionSelect);
     const list = document.createElement("div");
     list.className = "user-list";
     if (!users.length) {
@@ -1184,6 +1192,57 @@
     }
   }
 
+  async function loadGroupProfile(slug) {
+    if (!slug) return;
+    pushForumHistory("/groups/" + encodeURIComponent(slug));
+    state.view = "group";
+    state.currentGroup = slug;
+    updateTabs(); showStatus(""); setLoading("טוען פרטי קבוצה…");
+    const request = ++state.requestId;
+    try {
+      const data = await requestJson("/api/groups/" + encodeURIComponent(slug));
+      if (request !== state.requestId) return;
+      const group = data.group || data;
+      const container = document.createElement("div");
+      container.append(makeButton("חזרה לקבוצות", "secondary-button back-button", loadGroups));
+      const title = group.displayName || group.name || data.title || slug;
+      container.append(sectionHeading(title, htmlToText(group.description || "פרטי הקבוצה בפורום המקורי.")));
+      const stats = document.createElement("div"); stats.className = "profile-stats";
+      [["חברים", group.memberCount],["הודעות", group.postCount],["דיונים", group.topicCount]].forEach(([label,value]) => {
+        if (value === undefined || value === null) return;
+        const item=document.createElement("div"), strong=document.createElement("strong"), caption=document.createElement("span");
+        strong.textContent=Number(value).toLocaleString("he-IL"); caption.textContent=label; item.append(strong,caption); stats.append(item);
+      });
+      if (stats.children.length) container.append(stats);
+      container.append(makeButton("הצגת חברי הקבוצה", "primary-button", () => loadGroupMembers(slug)));
+      const posts = data.posts && (data.posts.posts || data.posts);
+      if (Array.isArray(posts) && posts.length) {
+        const list=document.createElement("div"); list.className="post-list";
+        posts.forEach(post => { const card=document.createElement("article"); card.className="post-card"; const meta=document.createElement("strong"); meta.textContent=userName(post.user)||"משתמש"; const body=document.createElement("div"); body.className="post-body"; renderRichContent(body,post.content||post.rawContent||""); card.append(meta,body); list.append(card); });
+        container.append(sectionHeading("הודעות הקבוצה"),list);
+      }
+      $("forum-content").replaceChildren(container);
+    } catch(error) { if(request!==state.requestId)return; showStatus("לא ניתן לטעון את פרטי הקבוצה: "+error.message,true); renderRetry("לא ניתן לטעון את הקבוצה."); }
+  }
+
+  async function loadGroupMembers(slug) {
+    if (!slug) return;
+    state.view = "group-members"; state.currentGroup = slug; updateTabs(); showStatus(""); setLoading("טוען חברי קבוצה…");
+    const request=++state.requestId;
+    try {
+      const data=await requestJson("/api/groups/"+encodeURIComponent(slug)+"/members");
+      if(request!==state.requestId)return;
+      const users=normalizeUsers(data);
+      const container=document.createElement("div");
+      container.append(makeButton("חזרה לקבוצה", "secondary-button back-button", () => loadGroupProfile(slug)));
+      container.append(sectionHeading("חברי הקבוצה", users.length+" חברים"));
+      const list=document.createElement("div"); list.className="user-list";
+      users.forEach(user=>{const button=makeButton(userName(user)||"משתמש","user-card",()=>loadUserProfile(user.userslug||user.username));list.append(button);});
+      if(!users.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="לא נמצאו חברים להצגה.";list.append(empty);}
+      container.append(list); $("forum-content").replaceChildren(container);
+    } catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את חברי הקבוצה: "+error.message,true);renderRetry("לא ניתן לטעון חברי קבוצה.");}
+  }
+
   async function loadGroups() {
     state.view = "groups";
     updateTabs();
@@ -1209,7 +1268,7 @@
         const members = document.createElement("small");
         members.textContent = Number(group.memberCount || 0).toLocaleString("he-IL") + " חברים";
         button.append(name, description, members);
-        button.addEventListener("click", () => openExternal("/groups/" + encodeURIComponent(group.slug || group.nameEncoded || group.name)));
+        button.addEventListener("click", () => loadGroupProfile(group.slug || group.nameEncoded || group.name));
         list.append(button);
       });
       if (!list.children.length) {
@@ -2513,7 +2572,8 @@
     if (parts[0] === "unread") return loadUnread();
     if (parts[0] === "search" && parts[1]) return searchForum(parts.slice(1).join(" "));
     if (parts[0] === "recent" || route === "/") return loadRecent();
-    if (parts[0] === "users") return loadUsers();
+    if (parts[0] === "users") return loadUsers(new URLSearchParams(target.search).get("term") || "", new URLSearchParams(target.search).get("section") || "joindate");
+    if (parts[0] === "groups" && parts[1]) return loadGroupProfile(parts[1]);
     if (parts[0] === "groups") return loadGroups();
     showStatus("היעד הזה עדיין אינו נתמך בתצוגה הפנימית: " + route, true);
   }
@@ -2596,7 +2656,7 @@
     });
     $("search-form").addEventListener("submit", (event) => {
       event.preventDefault();
-      if (state.view === "users") loadUsers($("search-input").value.trim());
+      if (state.view === "users") loadUsers($("search-input").value.trim(), state.currentUserSection);
       else searchForum($("search-input").value);
     });
     document.addEventListener("keydown", event => {
