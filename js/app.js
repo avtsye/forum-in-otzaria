@@ -37,6 +37,7 @@
     searchPageCount: 1,
     requestCache: new Map(),
     hoverUserCache: new Map(),
+    postGroupRequests: new Map(),
     hoverHideTimer: null,
     hoverAnchor: null
   };
@@ -544,16 +545,11 @@
     return safeText(user.displayname || user.username || user.userslug || user.name);
   }
 
-  function avatarUrl(user) {
-    if (!user || typeof user !== "object") return "";
-    let candidate = user.picture || user.avatar || user.uploadedpicture || user.profileImage || user.profileimage || user.userImage || "";
-    if (candidate && typeof candidate === "object") candidate = candidate.url || candidate.src || candidate.path || "";
-    if (typeof candidate !== "string" || !candidate.trim()) return "";
-    try {
-      const url = new URL(candidate.trim(), "https://otzaria.org/");
-      return url.protocol === "https:" ? url.toString() : "";
-    } catch (_) { return ""; }
-  }
+  function avatarUrl(user){if(!user||typeof user!=="object")return"";let c=user.picture||user.avatar||user.uploadedpicture||user.profileImage||user.profileimage||user.userImage||user.gravatar||"";if(c&&typeof c==="object")c=c.url||c.src||c.path||c.href||"";return typeof c==="string"&&c.trim()?safeMediaUrl(c.trim()):"";}
+  function userGroupNames(user){if(!user||typeof user!=="object")return[];const raw=Array.isArray(user.groups)?user.groups:Array.isArray(user.groupNames)?user.groupNames:[];const names=raw.map(g=>typeof g==="string"?g:(g&&(g.displayName||g.name||g.slug))||"").map(x=>safeText(x).trim()).filter(Boolean);if(user.groupTitle)names.unshift(safeText(user.groupTitle));return[...new Set(names)].slice(0,6);}
+  function appendUserGroups(container,user){const names=userGroupNames(user);if(!names.length)return;const old=container.querySelector(".post-user-groups");if(old)old.remove();const wrap=document.createElement("span");wrap.className="post-user-groups";wrap.setAttribute("aria-label","קבוצות המשתמש");names.forEach(name=>{const chip=document.createElement("span");chip.className="post-user-group";chip.textContent=name;wrap.append(chip);});container.append(wrap);}
+  async function hydratePostUserGroups(container,user){if(userGroupNames(user).length){appendUserGroups(container,user);return;}const slug=safeText(user&&(user.userslug||user.username));if(!slug)return;let pending=state.postGroupRequests.get(slug);if(!pending){pending=requestJson("/api/user/"+encodeURIComponent(slug)).then(d=>d.user||d).catch(()=>null);state.postGroupRequests.set(slug,pending);}const full=await pending;if(full&&container.isConnected)appendUserGroups(container,full);}
+  function appendPostAttachments(container,post){const files=[post&&post.attachments,post&&post.files,post&&post.images].flatMap(v=>Array.isArray(v)?v:[]);if(!files.length)return;const gallery=document.createElement("div");gallery.className="post-attachment-gallery";const seen=new Set();files.forEach(file=>{const raw=typeof file==="string"?file:file&&(file.url||file.src||file.path||file.href),src=safeMediaUrl(raw);if(!src||seen.has(src))return;seen.add(src);const link=document.createElement("a");link.href=src;link.target="_blank";link.rel="noopener noreferrer";link.className="post-attachment-link";link.title=file&&file.name?safeText(file.name):"פתיחת קובץ מצורף";if(/\.(?:png|jpe?g|gif|webp|avif)(?:\?|$)/i.test(src)){const img=document.createElement("img");img.src=src;img.alt=file&&file.name?safeText(file.name):"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";link.append(img);}else{const label=document.createElement("span");label.textContent=file&&file.name?safeText(file.name):"קובץ מצורף";link.append(label);}gallery.append(link);});if(gallery.childElementCount)container.append(gallery);}
 
   function safeMediaUrl(value) {
     if (typeof value !== "string" || !value.trim()) return "";
@@ -579,6 +575,7 @@
     });
     text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+[^)]*)?\)/g, '<img alt="$1" src="$2">');
     text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)/g, '<a href="$2">$1</a>');
+    text = text.replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,(_,body)=>'<details class="forum-spoiler"><summary>הצג תוכן מוסתר</summary><div class="forum-spoiler-content">'+markdownInline(body)+'</div></details>');
     text = text.replace(/\*\*(.+?)\*\*|__(.+?)__/g, "<strong>$1$2</strong>");
     text = text.replace(/~~(.+?)~~/g, "<s>$1</s>");
     text = text.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
@@ -673,7 +670,7 @@
     const hasRenderedHtml = /<\/?(?:p|div|br|strong|b|em|i|u|s|blockquote|ul|ol|li|code|pre|a|img|h[1-6]|table|hr)\b/i.test(source);
     const markup = hasRenderedHtml ? source : markdownToHtml(source);
     const parsed = new DOMParser().parseFromString(markup, "text/html");
-    const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","DEL","BLOCKQUOTE","UL","OL","LI","CODE","PRE","A","IMG","SPAN","DIV","H1","H2","H3","HR","TABLE","THEAD","TBODY","TR","TH","TD","SUB","SUP"]);
+    const allowed = new Set(["P","BR","STRONG","B","EM","I","U","S","DEL","BLOCKQUOTE","UL","OL","LI","CODE","PRE","A","IMG","SPAN","DIV","H1","H2","H3","HR","TABLE","THEAD","TBODY","TR","TH","TD","SUB","SUP","DETAILS","SUMMARY"]);
     const copyNode = (node) => {
       if (node.nodeType === Node.TEXT_NODE) return document.createTextNode(node.nodeValue || "");
       if (node.nodeType !== Node.ELEMENT_NODE || !allowed.has(node.tagName)) {
@@ -681,22 +678,16 @@
         Array.from(node.childNodes || []).forEach(child => fragment.append(copyNode(child)));
         return fragment;
       }
-      if (node.tagName === "IMG") {
-        const src = safeMediaUrl(node.getAttribute("src") || node.getAttribute("data-src") || node.getAttribute("data-original"));
-        if (!src) return document.createTextNode(node.getAttribute("alt") || "");
-        const image = document.createElement("img");
-        image.src = src;
-        image.alt = node.getAttribute("alt") || "תמונה שצורפה להודעה";
-        image.loading = "lazy";
-        image.referrerPolicy = "no-referrer";
-        image.className = "forum-inline-image";
-        return image;
-      }
-      const element = document.createElement(node.tagName.toLowerCase());
+      if(node.tagName==="IMG"){const src=safeMediaUrl(node.getAttribute("src")||node.getAttribute("data-src")||node.getAttribute("data-original")||node.getAttribute("data-lazy-src"));if(!src)return document.createTextNode(node.getAttribute("alt")||"");const img=document.createElement("img");img.src=src;img.alt=node.getAttribute("alt")||"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";img.className="forum-inline-image";return img;}
+      const isSpoiler=node.nodeType===Node.ELEMENT_NODE&&/(^|\s)(spoiler|post-spoiler|forum-spoiler)(\s|$)/i.test(node.getAttribute("class")||"");
+      const element=document.createElement(isSpoiler?"details":node.tagName.toLowerCase());
+      if(isSpoiler){element.className="forum-spoiler";const summary=document.createElement("summary");summary.textContent="הצג תוכן מוסתר";element.append(summary);const inner=document.createElement("div");inner.className="forum-spoiler-content";Array.from(node.childNodes||[]).forEach(child=>inner.append(copyNode(child)));element.append(inner);return element;}
+      if(node.tagName==="DETAILS")element.className="forum-spoiler";
       if (node.tagName === "TH" || node.tagName === "TD") {
         const align = node.getAttribute("data-align") || "";
         if (["left", "center", "right"].includes(align)) element.style.textAlign = align;
       }
+      if(node.tagName==="SUMMARY")element.textContent=safeText(node.textContent||"הצג תוכן מוסתר");
       if (node.tagName === "A") {
         const href = safeMediaUrl(node.getAttribute("href"));
         if (href) {
@@ -716,7 +707,8 @@
       Array.from(node.childNodes || []).forEach(child => element.append(copyNode(child)));
       return element;
     };
-    Array.from(parsed.body.childNodes).forEach(node => target.append(copyNode(node)));
+    Array.from(parsed.body.childNodes).forEach(node=>target.append(copyNode(node)));
+    target.querySelectorAll("details.forum-spoiler").forEach(details=>{details.open=false;const summary=details.querySelector("summary");if(summary){summary.textContent="הצג תוכן מוסתר";details.addEventListener("toggle",()=>{summary.textContent=details.open?"הסתר תוכן":"הצג תוכן מוסתר";});}});
   }
 
   function insertAtCursor(textarea, value) {
@@ -752,7 +744,7 @@
     [
       ["B","מודגש","**","**","טקסט"],["I","נטוי","*","*","טקסט"],["U","קו תחתון","<u>","</u>","טקסט"],["S","קו חוצה","~~","~~","טקסט"],
       ["H","כותרת","### ","","כותרת"],["❞","ציטוט","> ","","טקסט מצוטט"],["•","רשימה","- ","","פריט"],["1.","רשימה ממוספרת","1. ","","פריט"],
-      ["↗","קישור","[","](https://)","טקסט הקישור"],["</>","קוד","`","`","קוד"]
+      ["↗","קישור","[","](https://)","טקסט הקישור"],["▧","ספוילר","[spoiler]","[/spoiler]","טקסט מוסתר"],["</>","קוד","`","`","קוד"]
     ].forEach(([label,title,before,after,placeholder])=>{const button=makeButton(label,"composer-format-button",()=>insertComposerFormat(textarea,before,after,placeholder));button.title=title;button.setAttribute("aria-label",title);button.addEventListener("mousedown",event=>event.preventDefault());formattingToolbar.append(button);});
     const emojiButton = makeButton("😀 אימוג׳י", "secondary-button", () => {
       let picker = tools.querySelector(".emoji-picker");
@@ -1821,6 +1813,7 @@
   }
 
   function updateTabs() {
+    document.querySelectorAll("[data-forum-view]").forEach(button=>{const v=button.dataset.forumView;const active=(v==="categories"&&state.view==="categories")||(v==="unread"&&state.view==="unread")||(v==="recent"&&state.view==="recent")||(v==="popular"&&state.view==="popular")||(v==="tags"&&(state.view==="tags"||state.view==="tag"))||(v==="guides"&&state.view==="guides")||(v==="users"&&(state.view==="users"||state.view==="user"||state.view==="user-activity"))||(v==="groups"&&state.view==="groups")||(v==="notifications"&&state.view==="notifications")||(v==="chats"&&(state.view==="chats"||state.view==="chat-room"))||(v==="account"&&state.view==="user");button.classList.toggle("active",active);});
     if ($("unread-tab")) $("unread-tab").classList.toggle("active", state.view === "unread");
     if ($("chats-tab")) $("chats-tab").classList.toggle("active", state.view === "chats" || state.view === "chat-room");
     $("recent-tab").classList.toggle("active", state.view === "recent");
@@ -2412,7 +2405,8 @@
       authorInfo.className = "post-author-info";
       const index = document.createElement("span");
       index.textContent = post.index ? "תגובה " + post.index : "הודעה ראשונה";
-      authorInfo.append(author, index);
+      authorInfo.append(author,index);
+      hydratePostUserGroups(authorInfo,post.user);
       appendPostDate(authorInfo,post.timestamp,post.timestampISO);
       authorBlock.append(createAvatar(post.user), authorInfo);
       postMeta.append(authorBlock);
@@ -2426,6 +2420,7 @@
       body.className = "post-body";
       renderRichContent(body, post.content || post.rawContent || "");
       const postTextLength = htmlToText(post.content || post.rawContent || "").length;
+      appendPostAttachments(card,post);
       if (postTextLength > 1800) {
         body.classList.add("post-body-collapsed");
         const expandPost = makeButton("הצג את ההודעה המלאה", "secondary-button post-expand-button", () => { const collapsed = body.classList.toggle("post-body-collapsed"); expandPost.textContent = collapsed ? "הצג את ההודעה המלאה" : "צמצם הודעה"; });
@@ -2855,7 +2850,9 @@
       event.stopPropagation();
       openNotificationTarget(anchor.href);
     });
-    $("settings-button").addEventListener("click", openSettings);
+    $("settings-button").addEventListener("click",openSettings);
+    if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-toggle").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-toggle").title=collapsed?"הצגת סרגלי הצד":"כיווץ סרגלי הצד";});
+    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")loadNotifications();else if(v==="chats")loadChats();else if(v==="guides")loadCategory(13,"guides","מדריכים");else if(v==="account"){if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();}}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
     if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
     if ($("forward-button")) $("forward-button").addEventListener("click", () => history.forward());
