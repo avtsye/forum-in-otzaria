@@ -580,6 +580,18 @@
     const shortcutHint = document.createElement("span");
     shortcutHint.className = "composer-shortcut-hint";
     shortcutHint.textContent = "Ctrl+Enter לשליחה";
+    const characterCounter = document.createElement("span");
+    characterCounter.className = "composer-character-counter";
+    const updateCharacterCounter = () => {
+      const maximum = Number(textarea.maxLength);
+      const current = textarea.value.length;
+      characterCounter.textContent = maximum > 0
+        ? current.toLocaleString("he-IL") + " / " + maximum.toLocaleString("he-IL")
+        : current.toLocaleString("he-IL") + " תווים";
+      characterCounter.classList.toggle("composer-character-limit", maximum > 0 && current >= maximum * 0.9);
+    };
+    updateCharacterCounter();
+    textarea.addEventListener("input", updateCharacterCounter);
     const preview = document.createElement("section");
     preview.className = "composer-preview post-body";
     preview.hidden = true;
@@ -596,7 +608,7 @@
       renderRichContent(preview, textarea.value);
     };
     textarea.addEventListener("input", () => { if (!preview.hidden) updatePreview(); });
-    tools.append(emojiButton, uploadButton, previewButton, shortcutHint);
+    tools.append(emojiButton, uploadButton, previewButton, characterCounter, shortcutHint);
     form.append(tools, preview);
   }
 
