@@ -676,8 +676,15 @@
       return;
     }
     state.returnView = state.view === "topic" ? state.returnView : state.view;
-    const teaserIndex = Number(topic.teaser && topic.teaser.index || topic.index || topic.postcount || 0);
-    state.currentTopic = { tid: String(tid), slug: topicSlug(topic), title: safeText(topic.titleRaw || topic.title || topic.name), targetIndex: Number.isFinite(teaserIndex) && teaserIndex > 1 ? teaserIndex : 0 };
+    // /api/unread supplies topic.index as the unread navigation bookmark.
+    // teaser.index points at the teaser (usually the latest post), not the first unread post.
+    const unreadIndex = Number(topic.index || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || 0);
+    state.currentTopic = {
+      tid: String(tid),
+      slug: topicSlug(topic),
+      title: safeText(topic.titleRaw || topic.title || topic.name),
+      targetIndex: Number.isFinite(unreadIndex) && unreadIndex > 0 ? unreadIndex : 0
+    };
     loadTopic(state.currentTopic);
   }
 
@@ -2310,7 +2317,8 @@
     }
     container.append(replySection);
     $("forum-content").replaceChildren(container);
-    const requestedIndex = Number(fallback && fallback.targetIndex || topic.teaser && topic.teaser.index || topic.postIndex || topic.postcount || 0);
+    // Never fall back to postcount: that is the end of the topic, not the unread bookmark.
+    const requestedIndex = Number(fallback && fallback.targetIndex || topic.index || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || topic.postIndex || 0);
     if (requestedIndex > 1) {
       requestAnimationFrame(() => {
         const content = $("forum-content");
