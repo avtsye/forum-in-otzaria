@@ -1037,12 +1037,13 @@
     }
   }
 
-  function ensureSearchDialog(){let d=$("forum-search-dialog");if(d)return d;d=document.createElement("dialog");d.id="forum-search-dialog";d.className="forum-search-dialog";d.innerHTML='<form id="forum-search-form" class="forum-search-dialog-form"><div class="forum-search-title"><strong>חיפוש בפורום</strong><button type="button" class="icon-button" data-close>×</button></div><label for="search-input">מה ברצונך לחפש?</label><input id="search-input" type="search" placeholder="הקלד מילות חיפוש…" required><div class="forum-search-options"><label>חפש בתוך</label><select id="search-in-dialog"><option value="titlesposts">כותרות ותוכן</option><option value="titles">כותרות בלבד</option><option value="posts">תוכן הודעות בלבד</option><option value="bookmarks">סימניות</option></select><label>מיין לפי</label><select id="search-sort-dialog"><option value="relevance">רלוונטיות</option><option value="timestamp">תאריך</option><option value="votes">הצבעות</option><option value="topic.postcount">מספר תגובות</option><option value="topic.viewcount">מספר צפיות</option></select></div><div class="forum-search-actions"><button type="button" class="secondary-button" data-close>ביטול</button><button type="submit" class="primary-button"><i class="fa fa-search"></i> חיפוש</button></div></form>';d.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>d.close()));d.addEventListener("click",e=>{if(e.target===d)d.close();});d.querySelector("form").addEventListener("submit",e=>{e.preventDefault();const q=$("search-input").value.trim();if(!q)return;state.searchIn=$("search-in-dialog").value;state.searchSort=$("search-sort-dialog").value;d.close();searchForum(q);});document.body.append(d);return d;}
+  function ensureSearchDialog(){let d=$("forum-search-dialog");if(d)return d;d=document.createElement("dialog");d.id="forum-search-dialog";d.className="forum-search-dialog";d.innerHTML='<form id="forum-search-form" class="forum-search-dialog-form"><div class="forum-search-title"><strong>חיפוש בפורום</strong><button type="button" class="icon-button" data-close>×</button></div><label for="search-input">מה ברצונך לחפש?</label><input id="search-input" type="search" placeholder="הקלד מילות חיפוש…" required><label for="search-scope-dialog">תחום החיפוש</label><select id="search-scope-dialog"><option value="forum">בדיונים ובהודעות</option><option value="users">במשתמשי הפורום</option></select><div class="forum-search-options"><label>חפש בתוך</label><select id="search-in-dialog"><option value="titlesposts">כותרות ותוכן</option><option value="titles">כותרות בלבד</option><option value="posts">תוכן הודעות בלבד</option><option value="bookmarks">סימניות</option></select><label>מיין לפי</label><select id="search-sort-dialog"><option value="relevance">רלוונטיות</option><option value="timestamp">תאריך</option><option value="votes">הצבעות</option><option value="topic.postcount">מספר תגובות</option><option value="topic.viewcount">מספר צפיות</option></select></div><div class="forum-search-actions"><button type="button" class="secondary-button" data-close>ביטול</button><button type="submit" class="primary-button"><i class="fa fa-search"></i> חיפוש</button></div></form>';d.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>d.close()));d.addEventListener("click",e=>{if(e.target===d)d.close();});d.querySelector("form").addEventListener("submit",e=>{e.preventDefault();const q=$("search-input").value.trim();if(!q)return;const scope=$("search-scope-dialog").value;state.searchIn=$("search-in-dialog").value;state.searchSort=$("search-sort-dialog").value;d.close();if(scope==="users")loadUsers(q,state.currentUserSection||"joindate");else searchForum(q);});document.body.append(d);return d;}
   function openSearchDialog(){const d=ensureSearchDialog();d.showModal();$("search-input").focus();}
 
   async function searchForum(term, options = {}) {
     const query = term.trim();
     if (!query) return loadRecent();
+    state.currentSearchTerm=query;
     if (options.in) state.searchIn = options.in;
     if (options.sort) state.searchSort = options.sort;
     if(options.direction)state.searchDirection=options.direction;
@@ -1075,6 +1076,7 @@
 
   async function loadUsers(term = "", section = state.currentUserSection || "joindate") {
     state.currentUserSection = section;
+    state.lastUserSearchTerm=term||"";
     state.userSearchBy=state.userSearchBy||"username";
     pushForumHistory("/users?section=" + encodeURIComponent(section) + (term ? "&term=" + encodeURIComponent(term) : ""));
     state.view = "users";
@@ -1160,7 +1162,7 @@
 
   function renderUserProfile(user) {
     const container = document.createElement("div");
-    const back = makeButton("חזרה לרשימת המשתמשים", "secondary-button back-button", () => loadUsers($("search-input").value));
+    const back = makeButton("חזרה לרשימת המשתמשים", "secondary-button back-button", () => loadUsers(state.lastUserSearchTerm||""));
     container.append(back);
     const card = document.createElement("section");
     card.className = "profile-card";
@@ -2499,8 +2501,8 @@
       const upRaw=post.upvotes??post.upVotes??(post.voteCounts&&post.voteCounts.up)??(post.votes&&typeof post.votes==="object"?post.votes.up:undefined);
       const downRaw=post.downvotes??post.downVotes??(post.voteCounts&&post.voteCounts.down)??(post.votes&&typeof post.votes==="object"?post.votes.down:undefined);
       const canUp=!!(state.loggedInUser&&topic.privileges&&topic.privileges["posts:upvote"]&&!post.deleted),canDown=!!(state.loggedInUser&&topic.privileges&&topic.privileges["posts:downvote"]&&!post.deleted);
-      if(upRaw!==undefined||canUp){const b=document.createElement("button");b.type="button";b.className="post-like-count vote-count-button";b.textContent="👍 "+(upRaw===undefined?"":Math.max(0,Number(upRaw)).toLocaleString("he-IL"));b.title="לייקים";b.addEventListener("click",()=>canUp?castVote(post.pid,"up",!!post.upvoted,fallback):showVoters(post.pid,"up",post,false));voteCounts.append(b);}
-      if(downRaw!==undefined||canDown){const b=document.createElement("button");b.type="button";b.className="post-dislike-count vote-count-button";b.textContent="👎 "+(downRaw===undefined?"":Math.max(0,Number(downRaw)).toLocaleString("he-IL"));b.title="דיסלייקים";b.addEventListener("click",()=>canDown?castVote(post.pid,"down",!!post.downvoted,fallback):showVoters(post.pid,"down",post,!!(topic.privileges&&topic.privileges.isAdminOrMod)));voteCounts.append(b);}
+      if(upRaw!==undefined||canUp){const vote=document.createElement("button");vote.type="button";vote.className="post-like-count vote-count-button";vote.textContent="👍";vote.title=post.upvoted?"ביטול לייק":"מתן לייק";vote.disabled=!canUp;vote.addEventListener("click",()=>castVote(post.pid,"up",!!post.upvoted,fallback));voteCounts.append(vote);if(upRaw!==undefined){const count=document.createElement("button");count.type="button";count.className="vote-total-button";count.textContent=Math.max(0,Number(upRaw)).toLocaleString("he-IL");count.title="הצגת נותני הלייקים";count.addEventListener("click",()=>showVoters(post.pid,"up",post,false));voteCounts.append(count);}}
+      if(downRaw!==undefined||canDown){const vote=document.createElement("button");vote.type="button";vote.className="post-dislike-count vote-count-button";vote.textContent="👎";vote.title=post.downvoted?"ביטול דיסלייק":"מתן דיסלייק";vote.disabled=!canDown;vote.addEventListener("click",()=>castVote(post.pid,"down",!!post.downvoted,fallback));voteCounts.append(vote);if(downRaw!==undefined&&topic.privileges&&topic.privileges.isAdminOrMod){const count=document.createElement("button");count.type="button";count.className="vote-total-button";count.textContent=Math.max(0,Number(downRaw)).toLocaleString("he-IL");count.title="הצגת נותני הדיסלייקים";count.addEventListener("click",()=>showVoters(post.pid,"down",post,true));voteCounts.append(count);}}
       if(voteCounts.childElementCount)postMeta.append(voteCounts);
       const body = document.createElement("div");
       body.className = "post-body";
@@ -2856,7 +2858,7 @@
     if (state.view === "chats") return loadChats();
     if (state.view === "chat-room" && state.currentChatRoom) return openChatRoom(state.currentChatRoom);
     if (state.view === "categories") return loadCategories();
-    if (state.view === "users") return loadUsers($("search-input").value);
+    if (state.view === "users") return loadUsers(state.lastUserSearchTerm||"",state.currentUserSection);
     if (state.view === "popular") return loadPopular();
     if (state.view === "tags") return loadTags();
     if (state.view === "tag" && state.currentTag) return loadTagTopics(state.currentTag);
@@ -2864,7 +2866,7 @@
     if (state.view === "notifications") return loadNotifications();
     if (state.view === "user" && state.currentUser) return loadUserProfile(state.currentUser);
     if (state.view === "topic" && state.currentTopic) return loadTopic(state.currentTopic);
-    if (state.view === "search") return searchForum($("search-input").value);
+    if (state.view === "search") return searchForum(state.currentSearchTerm||"");
     if (state.view === "category" && state.currentCategory) return loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name, state.currentCategory.sort);
     return loadRecent();
   }
