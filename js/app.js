@@ -34,7 +34,11 @@
     searchIn: "titlesposts",
     searchSort: "relevance",
     searchPage: 1,
-    searchPageCount: 1
+    searchPageCount: 1,
+    requestCache: new Map(),
+    hoverUserCache: new Map(),
+    hoverHideTimer: null,
+    hoverAnchor: null
   };
 
   function localDayKey(date = new Date()) {
@@ -311,11 +315,46 @@
     return { status: response.status, ok: response.ok, headers: response.headers || {}, text };
   }
 
+
+  const FORUM_CACHE_PREFIX="otzaria-forum-public-cache:v1:";
+  const FORUM_CACHE_MAX_AGE=24*60*60*1000;
+  function cachePolicy(path,options={}){
+    if(String(options.method||"GET").toUpperCase()!=="GET")return 0;
+    const route=safeText(path).split("?")[0];
+    if(["/api/unread","/api/notifications","/api/chats","/api/self","/api/login"].some(x=>route.includes(x))||route.includes("/api/v3/"))return 0;
+    if(route==="/api/categories")return 300000;
+    if(["/api/recent","/api/popular","/api/tags","/api/groups"].some(x=>route.startsWith(x)))return 90000;
+    if(route.startsWith("/api/topic/")&&!route.endsWith("/unread"))return 120000;
+    if(route.startsWith("/api/category/"))return 90000;
+    if(route.startsWith("/api/user/")||route.startsWith("/api/tags/")||route.startsWith("/api/groups/"))return 180000;
+    return 0;
+  }
+  function forumCacheKey(path){const uid=state.loggedInUser?String(state.loggedInUser.uid||state.loggedInUser.userslug||"signed-in"):"guest";return FORUM_CACHE_PREFIX+uid+":"+path;}
+  function readForumCache(path){
+    const key=forumCacheKey(path);let entry=state.requestCache.get(key);
+    if(!entry){try{entry=JSON.parse(localStorage.getItem(key)||"null");if(entry&&entry.data!==undefined)state.requestCache.set(key,entry);}catch(_){entry=null;}}
+    return entry&&entry.data!==undefined?entry:null;
+  }
+  function writeForumCache(path,data,ttl){
+    const key=forumCacheKey(path),entry={savedAt:Date.now(),expiresAt:Date.now()+ttl,data};state.requestCache.set(key,entry);
+    try{
+      const serialized=JSON.stringify(entry);if(serialized.length<=1500000)localStorage.setItem(key,serialized);
+      const keys=[];for(let i=0;i<localStorage.length;i++){const candidate=localStorage.key(i);if(candidate&&candidate.startsWith(FORUM_CACHE_PREFIX)){let savedAt=0;try{savedAt=Number(JSON.parse(localStorage.getItem(candidate)||"{}").savedAt||0);}catch(_){}keys.push({key:candidate,savedAt});}}
+      keys.sort((a,b)=>a.savedAt-b.savedAt);while(keys.length>32){const old=keys.shift();localStorage.removeItem(old.key);state.requestCache.delete(old.key);}
+    }catch(_){}
+  }
+  function clearForumCache(){
+    state.requestCache.clear();try{const keys=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith(FORUM_CACHE_PREFIX))keys.push(key);}keys.forEach(key=>localStorage.removeItem(key));}catch(_){}
+  }
   async function requestJson(path, options = {}) {
-    const response = await requestRaw(path, options);
-    if (!response.ok) throw new Error("שרת הפורום החזיר שגיאת HTTP " + response.status);
-    try { return JSON.parse(response.text); }
-    catch (_) { throw new Error("שרת הפורום לא החזיר נתוני JSON תקינים. ייתכן שהכתובת השתנתה או שנדרשת גישה אחרת."); }
+    const ttl=cachePolicy(path,options),cached=ttl?readForumCache(path):null;
+    if(cached&&cached.expiresAt>Date.now())return cached.data;
+    try{
+      const response=await requestRaw(path,options);
+      if(!response.ok)throw new Error("שרת הפורום החזיר שגיאת HTTP "+response.status);
+      let data;try{data=JSON.parse(response.text);}catch(_){throw new Error("שרת הפורום לא החזיר נתוני JSON תקינים. ייתכן שהכתובת השתנתה או שנדרשת גישה אחרת.");}
+      if(ttl)writeForumCache(path,data,ttl);return data;
+    }catch(error){if(cached&&Date.now()-Number(cached.savedAt||0)<=FORUM_CACHE_MAX_AGE){console.info("[פורום אוצריא] מוצגים נתונים שמורים עקב שגיאת רשת זמנית.");return cached.data;}throw error;}
   }
 
   function writeResponse(data) {
@@ -337,6 +376,7 @@
       headers: { "Content-Type": "application/json", "X-CSRF-Token": state.csrfToken },
       body: JSON.stringify(body || {})
     });
+    clearForumCache();
     return writeResponse(data);
   }
 
@@ -364,6 +404,7 @@
       throw new Error("השרת לא אישר שהכניסה הצליחה. בדוק את פרטי החשבון ונסה שוב.");
     }
     state.loggedInUser = user;
+    clearForumCache();
     state.csrfToken = safeText(config.csrf_token || "");
     updateAccountButton();
     const sessionSaved = await saveSession();
@@ -674,6 +715,8 @@
         const href = safeMediaUrl(node.getAttribute("href"));
         if (href) {
           element.href = href;
+          element.title = href;
+          element.dataset.linkTarget = href;
           const forumOrigin = new URL(FORUM_BASE_URL).origin;
           if (new URL(href).origin === forumOrigin) {
             element.dataset.forumInternal = "true";
@@ -698,6 +741,12 @@
     textarea.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
+  function insertComposerFormat(textarea,before,after=before,placeholder="טקסט"){
+    const start=textarea.selectionStart??textarea.value.length,end=textarea.selectionEnd??start,selected=textarea.value.slice(start,end);
+    const replacement=before+(selected||placeholder)+after;textarea.setRangeText(replacement,start,end,"select");
+    const selectionStart=start+before.length;textarea.setSelectionRange(selectionStart,selectionStart+(selected||placeholder).length);
+    textarea.focus();textarea.dispatchEvent(new Event("input",{bubbles:true}));
+  }
   function addComposerTools(form, textarea) {
     const draftContext = form.className || "composer";
     const draftKey = "otzaria-forum-draft:" + String(state.loggedInUser && state.loggedInUser.uid || "guest") + ":" + draftContext + ":" + String(state.currentTopic && state.currentTopic.tid || state.currentChatRoom || state.currentCategory && state.currentCategory.cid || "general");
@@ -715,6 +764,12 @@
         if (typeof form.requestSubmit === "function") form.requestSubmit();
       }
     });
+    const formattingToolbar=document.createElement("div");formattingToolbar.className="composer-format-toolbar";formattingToolbar.setAttribute("role","toolbar");formattingToolbar.setAttribute("aria-label","עיצוב טקסט");
+    [
+      ["B","מודגש","**","**","טקסט"],["I","נטוי","*","*","טקסט"],["U","קו תחתון","<u>","</u>","טקסט"],["S","קו חוצה","~~","~~","טקסט"],
+      ["H","כותרת","### ","","כותרת"],["❞","ציטוט","> ","","טקסט מצוטט"],["•","רשימה","- ","","פריט"],["1.","רשימה ממוספרת","1. ","","פריט"],
+      ["↗","קישור","[","](https://)","טקסט הקישור"],["</>","קוד","`","`","קוד"]
+    ].forEach(([label,title,before,after,placeholder])=>{const button=makeButton(label,"composer-format-button",()=>insertComposerFormat(textarea,before,after,placeholder));button.title=title;button.setAttribute("aria-label",title);formattingToolbar.append(button);});
     const emojiButton = makeButton("😀 אימוג׳י", "secondary-button", () => {
       let picker = tools.querySelector(".emoji-picker");
       if (picker) { picker.remove(); return; }
@@ -769,7 +824,7 @@
       renderRichContent(preview, textarea.value);
     };
     textarea.addEventListener("input", () => { if (!preview.hidden) updatePreview(); });
-    tools.append(emojiButton, uploadButton, previewButton, characterCounter, shortcutHint, draftIndicator);
+    tools.append(formattingToolbar,emojiButton,uploadButton,previewButton,characterCounter,shortcutHint,draftIndicator);
     form.append(tools, preview);
   }
 
@@ -779,6 +834,7 @@
     wrapper.className = "user-avatar" + (size === "small" ? " user-avatar-small" : "");
     const name = userName(user) || "משתמש";
     wrapper.setAttribute("aria-label", name);
+    const userSlug=safeText(user&&(user.userslug||user.username));if(userSlug){wrapper.dataset.userSlug=userSlug;wrapper.title="פתיחת פרופיל "+name;}
     const imageUrl = avatarUrl(user);
     if (imageUrl) {
       const image = document.createElement("img");
@@ -1073,7 +1129,8 @@
     users.forEach((user) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "user-card";
+      button.className="user-card forum-user-hover-target";
+      button.dataset.userSlug=safeText(user.userslug||user.username);
       const details = document.createElement("span");
       details.className = "user-card-details";
       const name = document.createElement("strong");
@@ -1883,8 +1940,10 @@
       const authorRow = document.createElement("span");
       authorRow.className = "topic-author-row";
       const authorName = document.createElement("span");
-      authorName.className = "topic-author-name";
+      authorName.className = "topic-author-name forum-user-link";
       authorName.textContent = userName(authorUser) || "משתמש הפורום";
+      authorName.dataset.userSlug=safeText(authorUser.userslug||authorUser.username);
+      authorName.setAttribute("role","link");authorName.tabIndex=authorName.dataset.userSlug?0:-1;
       authorRow.append(authorName);
 
       const details = document.createElement("span");
@@ -2355,12 +2414,15 @@
         card.dataset.postIndex = String(postIndex);
         card.id = "forum-post-" + postIndex;
       }
+      if(post.pid)card.dataset.postPid=String(post.pid);
       const postMeta = document.createElement("div");
       postMeta.className = "post-meta";
       const authorBlock = document.createElement("div");
       authorBlock.className = "post-author";
-      const author = document.createElement("strong");
-      author.textContent = userName(post.user) || "משתמש";
+      const author = document.createElement("span");
+      author.className="forum-user-link";author.textContent=userName(post.user)||"משתמש";
+      author.dataset.userSlug=safeText(post.user&&(post.user.userslug||post.user.username));
+      author.setAttribute("role","link");author.tabIndex=author.dataset.userSlug?0:-1;
       const authorInfo = document.createElement("div");
       authorInfo.className = "post-author-info";
       const index = document.createElement("span");
@@ -2436,8 +2498,9 @@
               const replyMeta = document.createElement("div");
               replyMeta.className = "post-inline-reply-meta";
               replyMeta.append(createAvatar(reply.user, "small"));
-              const replyAuthor = document.createElement("strong");
-              replyAuthor.textContent = userName(reply.user) || "משתמש";
+              const replyAuthor=document.createElement("span");replyAuthor.className="forum-user-link";replyAuthor.textContent=userName(reply.user)||"משתמש";
+              replyAuthor.dataset.userSlug=safeText(reply.user&&(reply.user.userslug||reply.user.username));
+              replyAuthor.setAttribute("role","link");replyAuthor.tabIndex=replyAuthor.dataset.userSlug?0:-1;
               const replyDate = document.createElement("time");
               const timestamp = Number(reply.timestamp);
               replyDate.textContent = timestamp > 0 ? new Date(timestamp).toLocaleString("he-IL") : "";
@@ -2706,6 +2769,12 @@
       showStatus("ההתראה מפנה לכתובת שאינה חלק מפורום אוצריא; היא לא נפתחה מחוץ לתוסף.", true);
       return;
     }
+    const quotedPostId=target.hash.match(/^#(?:pid|post-?)(\d+)$/i);
+    if(quotedPostId){
+      const canonical=await requestRaw("/api/post/"+encodeURIComponent(quotedPostId[1]));
+      if(!canonical.ok||!canonical.text.trim()){showStatus("לא ניתן לאתר את ההודעה שאליה מפנה הציטוט.",true);return;}
+      return openNotificationTarget(canonical.text.trim());
+    }
     let route = target.pathname;
     const prefix = new URL(FORUM_BASE_URL).pathname.replace(/\/$/, "");
     if (route.startsWith(prefix + "/")) route = route.slice(prefix.length);
@@ -2771,7 +2840,34 @@
     $("settings-dialog").showModal();
   }
 
+
+  function hideUserHoverCard(){if(state.hoverHideTimer)clearTimeout(state.hoverHideTimer);state.hoverHideTimer=setTimeout(()=>{const card=document.getElementById("forum-user-hover-card");if(card&&!card.matches(":hover"))card.remove();state.hoverAnchor=null;},180);}
+  async function showUserHoverCard(anchor){
+    const slug=safeText(anchor&&anchor.dataset&&anchor.dataset.userSlug);if(!slug)return;if(state.hoverHideTimer)clearTimeout(state.hoverHideTimer);state.hoverAnchor=anchor;
+    let card=document.getElementById("forum-user-hover-card");if(!card){card=document.createElement("aside");card.id="forum-user-hover-card";card.className="forum-user-hover-card";card.textContent="טוען פרטי משתמש…";document.body.append(card);}
+    const rect=anchor.getBoundingClientRect();card.style.top=Math.max(8,Math.min(window.innerHeight-170,rect.bottom+6))+"px";card.style.left=Math.max(8,Math.min(window.innerWidth-300,rect.left))+"px";card.dataset.userSlug=slug;
+    try{
+      let user=state.hoverUserCache.get(slug);if(!user){const response=await requestJson("/api/user/"+encodeURIComponent(slug));user=response.user||response;state.hoverUserCache.set(slug,user);}
+      if(state.hoverAnchor!==anchor||!card.isConnected||card.dataset.userSlug!==slug)return;
+      card.replaceChildren();const heading=document.createElement("div");heading.className="forum-user-hover-heading";heading.append(createAvatar(user,"small"));
+      const identity=document.createElement("div"),name=document.createElement("strong"),handle=document.createElement("span");name.textContent=userName(user)||slug;handle.textContent=user.username?"@"+user.username:"";identity.append(name,handle);heading.append(identity);card.append(heading);
+      const details=[];if(user.online===true||user.status==="online")details.push("מחובר כעת");else if(user.online===false||user.status==="offline")details.push("לא מחובר");
+      if(user.postcount!==undefined)details.push(Number(user.postcount).toLocaleString("he-IL")+" הודעות");if(user.topiccount!==undefined)details.push(Number(user.topiccount).toLocaleString("he-IL")+" דיונים");if(user.reputation!==undefined)details.push("מוניטין "+Number(user.reputation).toLocaleString("he-IL"));
+      const meta=document.createElement("p");meta.textContent=details.join(" · ")||"פרופיל משתמש בפורום";card.append(meta);
+      const open=document.createElement("button");open.type="button";open.className="forum-user-hover-open";open.textContent="פתיחת פרופיל";open.addEventListener("click",()=>{card.remove();loadUserProfile(slug);});card.append(open);
+    }catch(_){if(state.hoverAnchor===anchor&&card.isConnected)card.textContent="לא ניתן לטעון פרטי משתמש כרגע.";}
+  }
+  function wireUserHoverCard(){
+    const content=$("forum-content");
+    content.addEventListener("click",event=>{const target=event.target&&event.target.closest?event.target.closest(".forum-user-link[data-user-slug],.user-avatar[data-user-slug]"):null;if(!target||!target.dataset.userSlug)return;event.preventDefault();event.stopPropagation();loadUserProfile(target.dataset.userSlug);});
+    content.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.matches(".forum-user-link[data-user-slug]")){event.preventDefault();event.stopPropagation();loadUserProfile(event.target.dataset.userSlug);}});
+    content.addEventListener("pointerover",event=>{const anchor=event.target&&event.target.closest?event.target.closest("[data-user-slug]"):null;if(!anchor||anchor===event.relatedTarget||anchor.contains(event.relatedTarget))return;showUserHoverCard(anchor);});
+    content.addEventListener("pointerout",event=>{const anchor=event.target&&event.target.closest?event.target.closest("[data-user-slug]"):null;if(!anchor||anchor===event.relatedTarget||anchor.contains(event.relatedTarget))return;hideUserHoverCard();});
+    document.addEventListener("pointerover",event=>{if(event.target&&event.target.closest&&event.target.closest("#forum-user-hover-card")&&state.hoverHideTimer)clearTimeout(state.hoverHideTimer);});
+    document.addEventListener("pointerout",event=>{if(event.target&&event.target.closest&&event.target.closest("#forum-user-hover-card"))hideUserHoverCard();});
+  }
   function wireUi() {
+    wireUserHoverCard();
     // Keep every same-forum link inside this plugin instead of handing it to the
     // host browser. External links retain their normal external-browser behavior.
     $("forum-content").addEventListener("click", (event) => {
