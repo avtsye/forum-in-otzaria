@@ -1338,6 +1338,9 @@
       empty.textContent = "עדיין אין שיחות להצגה. אפשר לפתוח שיחה מתוך פרופיל של משתמש.";
       list.append(empty);
     }
+    const unreadRooms = rooms.filter(room => room.unread === true || Number(room.unreadCount || 0) > 0).length;
+    const unreadBadge = $("chat-unread-count");
+    if (unreadBadge) { unreadBadge.textContent = unreadRooms ? String(unreadRooms) : ""; unreadBadge.hidden = unreadRooms === 0; }
     rooms.forEach((room) => {
       const id = room.roomId || room.id;
       if (!id) return;
@@ -1664,6 +1667,7 @@
               tags
             });
             const newTopic = created && (created.topic || created);
+            clearComposerDraft(contentInput);
             showStatus("הדיון פורסם בהצלחה.", false);
             if (newTopic && newTopic.tid) {
               openTopic({ tid: newTopic.tid, slug: newTopic.slug || "", title: newTopic.title || title });
