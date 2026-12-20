@@ -2948,6 +2948,7 @@
     let route=target.pathname;const earlyPrefix=new URL(FORUM_BASE_URL).pathname.replace(/\/$/,"");
     if(route===earlyPrefix)route="/";else if(route.startsWith(earlyPrefix+"/"))route=route.slice(earlyPrefix.length);
     const earlyParts=route.startsWith(earlyPrefix+"/")?route.slice(earlyPrefix.length).split("/").filter(Boolean):route.split("/").filter(Boolean);
+    if(!linkedPostId)linkedPostId=target.searchParams.get("pid")||target.searchParams.get("post")||"";
     if(!linkedPostId&&earlyParts[0]==="post"&&/^\d+$/.test(earlyParts[1]||""))linkedPostId=earlyParts[1];
     if(linkedPostId)return openPostPermalink(linkedPostId);
     const prefix = new URL(FORUM_BASE_URL).pathname.replace(/\/$/, "");
@@ -3005,6 +3006,9 @@
     if (state.view === "groups") return loadGroups();
     if (state.view === "notifications") return loadNotifications();
     if (state.view === "user" && state.currentUser) return loadUserProfile(state.currentUser);
+    if (state.view === "user-settings" && state.currentUser) return loadUserSettings(state.currentUser);
+    if (state.view === "user-edit" && state.currentUser) return loadUserEditProfile(state.currentUser);
+    if (state.view === "text-appearance") return loadTextAppearanceSettings();
     if (state.view === "topic" && state.currentTopic) return loadTopic(state.currentTopic);
     if (state.view === "search") return searchForum(state.currentSearchTerm||"");
     if (state.view === "category" && state.currentCategory) return loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name, state.currentCategory.sort);
@@ -3099,7 +3103,7 @@
     if(!state.loggedInUser){$("login-dialog").showModal();return;}
     const slug=userslug||state.loggedInUser.userslug||state.loggedInUser.username,selfSlug=state.loggedInUser.userslug||state.loggedInUser.username;
     if(slug&&selfSlug&&String(slug)!==String(selfSlug)){showStatus("אפשר לערוך רק את הגדרות החשבון המחובר.",true);return;}
-    state.view="user-settings";state.currentUser=slug;updateTabs();setLoading("טוען הגדרות משתמש…");const request=++state.requestId;
+    state.view="user-settings";state.currentUser=slug;pushForumHistory("/user/"+encodeURIComponent(slug)+"/settings");updateTabs();setLoading("טוען הגדרות משתמש…");const request=++state.requestId;
     try{const data=await requestJson("/api/user/"+encodeURIComponent(slug)+"/settings");if(request!==state.requestId)return;renderUserSettings(data.user||data);}
     catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את הגדרות המשתמש: "+error.message,true);renderRetry("הגדרות החשבון לא זמינות כרגע.");}
   }
@@ -3107,33 +3111,40 @@
     const settings=user.settings||{},container=document.createElement("div");
     container.append(sectionHeading("הגדרות משתמש","ההגדרות נטענות ונשמרות בחשבון הפורום המקורי."),makeButton("חזרה לפרופיל","secondary-button back-button",()=>loadUserProfile(user.userslug||state.currentUser)));
     const form=document.createElement("form");form.className="user-settings-form";
-    const labels={showemail:"הצגת כתובת דוא״ל בפרופיל",showfullname:"הצגת שם מלא",showonline:"הצגת מצב מחובר",usePagination:"שימוש בעימוד",topicsPerPage:"מספר דיונים בעמוד",postsPerPage:"מספר הודעות בעמוד",unreadCutoff:"סף הודעות שלא נקראו",userLang:"שפת ממשק הפורום",dailyDigestFreq:"תדירות סיכום יומי",disableEmailSubscriptions:"השבתת הודעות דוא״ל",disableNotificationEmails:"השבתת דוא״ל על התראות",followTopicsOnCreate:"מעקב אחר דיונים שיצרתי",followTopicsOnReply:"מעקב אחר דיונים שהגבתי בהם",openOutgoingLinksInNewTab:"פתיחת קישורים חיצוניים בכרטיסייה חדשה"};
-    const boolKeys=new Set(["showemail","showfullname","showonline","usePagination","disableEmailSubscriptions","disableNotificationEmails","followTopicsOnCreate","followTopicsOnReply","openOutgoingLinksInNewTab"]);
-    const numKeys=new Set(["topicsPerPage","postsPerPage","unreadCutoff","dailyDigestFreq"]);
-    const fields=Object.keys(settings).filter(key=>Object.prototype.hasOwnProperty.call(labels,key));
-    if(!fields.length){const empty=document.createElement("p");empty.className="field-help";empty.textContent="שרת הפורום לא מסר הגדרות הניתנות לעריכה דרך הממשק הזה.";form.append(empty);}
+    const labels={showemail:"הצגת כתובת דוא״ל בפרופיל",showfullname:"הצגת שם מלא בפרופיל",usePagination:"שימוש בעימוד במקום גלילה רציפה",topicsPerPage:"מספר דיונים בעמוד",postsPerPage:"מספר הודעות בעמוד",unreadCutoff:"מספר הימים שבהם דיון נחשב שלא נקרא",userLang:"שפת ממשק הפורום",acpLang:"שפת ממשק הניהול",dailyDigestFreq:"תדירות קבלת סיכום",bootswatchSkin:"ערכת עיצוב",homePageRoute:"דף הבית בכניסה לפורום",topicPostSort:"סדר ברירת מחדל של הודעות בדיון",categoryTopicSort:"סדר ברירת מחדל של דיונים בקטגוריה",openOutgoingLinksInNewTab:"פתיחת קישורים חיצוניים בכרטיסייה חדשה",followTopicsOnCreate:"מעקב אחר דיונים שיצרתי",followTopicsOnReply:"מעקב אחר דיונים שהגבתי בהם",topicSearchEnabled:"הפעלת חיפוש בתוך דיון",scrollToMyPost:"גלילה להודעה שלי לאחר פרסום",hideReadNotifications:"הסתרת התראות שכבר נקראו",disableIncomingChats:"מניעת קבלת צ׳אטים חדשים",sendChatNotifications:"קבלת התראות על צ׳אטים",sendPostNotifications:"קבלת התראות על הודעות"};
+    const boolKeys=new Set(["showemail","showfullname","usePagination","openOutgoingLinksInNewTab","followTopicsOnCreate","followTopicsOnReply","topicSearchEnabled","scrollToMyPost","hideReadNotifications","disableIncomingChats","sendChatNotifications","sendPostNotifications"]),numKeys=new Set(["topicsPerPage","postsPerPage","unreadCutoff"]);
+    const fields=Object.keys(settings).filter(key=>key!=="uid"&&(Object.prototype.hasOwnProperty.call(labels,key)||key.startsWith("notificationType_")));
+    const notificationLabels={"new-chat":"הודעות צ׳אט חדשות","new-group-chat":"צ׳אט קבוצתי חדש","new-public-chat":"הודעה בקבוצה ציבורית","new-reply":"תגובה לדיון","post-edit":"עריכת הודעה","upvote":"קבלת לייק","new-topic":"דיון חדש","new-topic-with-tag":"דיון חדש בתגית במעקב","new-topic-in-category":"דיון חדש בקטגוריה במעקב","follow":"משתמש חדש שעוקב אחריי","group-invite":"הזמנה לקבוצה","group-leave":"עזיבת קבוצה","mention":"אזכור שלי בהודעה","new-reward":"קבלת תגמול","new-register":"הרשמה חדשה","post-queue":"הודעה ממתינה","new-post-flag":"דיווח על הודעה","new-user-flag":"דיווח על משתמש","group-request-membership":"בקשת הצטרפות לקבוצה"};
     fields.forEach(key=>{
-      const row=document.createElement("label");row.className="user-setting-row";const caption=document.createElement("span");caption.textContent=labels[key];row.append(caption);let input;
+      const row=document.createElement("label");row.className="user-setting-row";const caption=document.createElement("span");caption.textContent=labels[key]||(key.startsWith("notificationType_")?"התראות: "+(notificationLabels[key.slice(16)]||key.slice(16)):"");row.append(caption);let input;
       if(boolKeys.has(key)){input=document.createElement("input");input.type="checkbox";input.checked=settings[key]===true||settings[key]===1||settings[key]==="1"||settings[key]==="true";}
-      else if(numKeys.has(key)){input=document.createElement("input");input.type="number";input.min=key==="unreadCutoff"?"0":"1";input.max=key==="postsPerPage"||key==="topicsPerPage"?"100":"365";input.value=String(settings[key]??"");}
-      else if(key==="userLang"&&Array.isArray(user.languages)){input=document.createElement("select");user.languages.forEach(lang=>{const o=document.createElement("option");o.value=lang.code;o.textContent=lang.name;input.append(o);});input.value=String(settings[key]||"");}
-      else{input=document.createElement("input");input.type="text";input.value=String(settings[key]??"");}
+      else if(numKeys.has(key)){input=document.createElement("input");input.type="number";input.min=key==="unreadCutoff"?"0":"1";input.max="100";input.value=String(settings[key]??"");}
+      else{
+        input=document.createElement("select");let options=[];
+        if(key==="userLang")options=(user.languages||[]).map(x=>[x.code,x.name]);
+        else if(key==="acpLang")options=(user.acpLanguages||[]).map(x=>[x.code,x.name]);
+        else if(key==="dailyDigestFreq")options=(user.dailyDigestFreqOptions||[]).map(x=>[x.value,x.name]);
+        else if(key==="bootswatchSkin")options=(user.bootswatchSkinOptions||[]).map(x=>[x.value,x.name]);
+        else if(key==="homePageRoute")options=(user.homePageRoutes||[]).map(x=>[x.route,x.name]);
+        else if(key.startsWith("notificationType_"))options=[["none","ללא"],["notification","התראה בפורום"],["email","דוא״ל"],["notificationemail","התראה ודוא״ל"]];
+        else if(key==="topicPostSort")options=[["oldest_to_newest","מהישן לחדש"],["newest_to_oldest","מהחדש לישן"],["most_votes","לפי הצבעות"]];
+        else if(key==="categoryTopicSort")options=[["newest_to_oldest","החדשים תחילה"],["oldest_to_newest","הישנים תחילה"],["most_posts","לפי מספר הודעות"],["most_votes","לפי הצבעות"]];
+        if(options.length)options.forEach(([value,label])=>{const o=document.createElement("option");o.value=String(value);o.textContent=String(label||value);input.append(o);});
+        else{input=document.createElement("input");input.type="text";}
+        input.value=String(settings[key]??"");
+      }
       input.dataset.settingKey=key;input.dataset.settingType=boolKeys.has(key)?"boolean":numKeys.has(key)?"number":"string";row.append(input);form.append(row);
     });
+    if(!fields.length){const empty=document.createElement("p");empty.className="field-help";empty.textContent="שרת הפורום לא מסר הגדרות הניתנות לעריכה דרך הממשק הזה.";form.append(empty);}
     const actions=document.createElement("div");actions.className="dialog-actions";
-    const save=makeButton("שמירת הגדרות","primary-button",async()=>{
-      const changed={};form.querySelectorAll("[data-setting-key]").forEach(input=>{const key=input.dataset.settingKey,type=input.dataset.settingType;changed[key]=type==="boolean"?(input.checked?"1":"0"):type==="number"?String(Math.max(Number(input.min)||0,Math.min(Number(input.max)||10000,Number(input.value)||0))):input.value;});
-      save.disabled=true;save.textContent="שומר…";
-      try{await writeJson("/api/v3/users/"+encodeURIComponent(user.uid||state.loggedInUser.uid)+"/settings","PUT",{settings:changed});showStatus("הגדרות החשבון נשמרו בהצלחה.");await loadUserSettings(user.userslug||state.currentUser);}
-      catch(error){showStatus("שמירת ההגדרות נכשלה: "+error.message,true);save.disabled=false;save.textContent="שמירת הגדרות";}
-    });
+    const save=makeButton("שמירת הגדרות","primary-button",async()=>{const changed={};form.querySelectorAll("[data-setting-key]").forEach(input=>{const key=input.dataset.settingKey,type=input.dataset.settingType;changed[key]=type==="boolean"?(input.checked?"1":"0"):type==="number"?String(Math.max(Number(input.min)||0,Math.min(Number(input.max)||100,Number(input.value)||0))):input.value;});save.disabled=true;save.textContent="שומר…";try{await writeJson("/api/v3/users/"+encodeURIComponent(user.uid||state.loggedInUser.uid)+"/settings","PUT",{settings:changed});showStatus("הגדרות החשבון נשמרו בהצלחה.");await loadUserSettings(user.userslug||state.currentUser);}catch(error){showStatus("שמירת ההגדרות נכשלה: "+error.message,true);save.disabled=false;save.textContent="שמירת הגדרות";}});
     actions.append(save);form.append(actions);container.append(form);$("forum-content").replaceChildren(container);
   }
   async function loadUserEditProfile(userslug){
     if(!state.loggedInUser){$("login-dialog").showModal();return;}
     const slug=userslug||state.loggedInUser.userslug||state.loggedInUser.username;
     if(String(slug)!==String(state.loggedInUser.userslug||state.loggedInUser.username)){showStatus("אפשר לערוך רק את הפרופיל של החשבון המחובר.",true);return;}
-    state.view="user-edit";state.currentUser=slug;setLoading("טוען פרטי פרופיל…");const request=++state.requestId;
+    state.view="user-edit";state.currentUser=slug;pushForumHistory("/user/"+encodeURIComponent(slug)+"/edit");setLoading("טוען פרטי פרופיל…");const request=++state.requestId;
     try{const data=await requestJson("/api/user/"+encodeURIComponent(slug)+"/edit");if(request!==state.requestId)return;renderUserEditProfile(data.user||data);}
     catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את טופס עריכת הפרופיל: "+error.message,true);renderRetry("טופס עריכת הפרופיל אינו זמין כרגע.");}
   }
