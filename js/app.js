@@ -1878,7 +1878,9 @@
           });
           postActions.append(downvoteButton);
         }
-        if ((postUid === currentUid || privileges["posts:edit"]) && !post.deleted) {
+        const canEditPost = (privileges["posts:edit"] && postUid === currentUid) || privileges.isAdminOrMod === true;
+        const canDeletePost = (privileges["posts:delete"] && postUid === currentUid) || privileges.isAdminOrMod === true;
+        if (canEditPost && !post.deleted) {
           const editButton = makeButton("עריכה", "secondary-button post-action-button", () => {
             if (card.querySelector(".post-edit-form")) return;
             const editForm = document.createElement("form");
@@ -1924,7 +1926,7 @@
           });
           postActions.append(editButton);
         }
-        if ((postUid === currentUid || privileges["posts:delete"]) && !post.deleted) {
+        if (canDeletePost && !post.deleted) {
           const deleteButton = makeButton("מחיקה", "secondary-button post-action-button", async () => {
             if (!window.confirm("למחוק את ההודעה הזאת?")) return;
             deleteButton.disabled = true;
