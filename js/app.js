@@ -24,7 +24,9 @@
     requestId: 0,
     lastData: null,
     unreadCount: null,
-    currentChatRoom: null
+    currentChatRoom: null,
+    chatRefreshInFlight: false,
+    lastChatMessageSignature: ""
   };
 
   function localDayKey(date = new Date()) {
@@ -1328,11 +1330,51 @@
       const room = writeResponse(roomRaw) || {};
       const messageData = writeResponse(messagesRaw) || {};
       const messages = Array.isArray(messageData) ? messageData : messageData.messages || room.messages || [];
+      state.lastChatMessageSignature = chatMessageSignature(messages);
       renderChatRoom(room, messages);
     } catch (error) {
       if (request !== state.requestId) return;
       showStatus("לא ניתן לטעון את השיחה: " + error.message, true);
       renderRetry("נסה לרענן את השיחה. ייתכן שאין לחשבון הרשאה לחדר זה.");
+    }
+  }
+
+  function chatMessageSignature(messages) {
+    return (Array.isArray(messages) ? messages : []).map(message =>
+      String(message.messageId || message.mid || message.timestamp || "") + ":" +
+      String(message.edited || message.content || message.message || "").slice(0, 160)
+    ).join("|");
+  }
+
+  async function refreshChatRoomSilently() {
+    if (state.view !== "chat-room" || !state.currentChatRoom || state.chatRefreshInFlight || document.hidden || isBlocked()) return;
+    state.chatRefreshInFlight = true;
+    try {
+      const roomId = state.currentChatRoom;
+      const [roomRaw, messagesRaw] = await Promise.all([
+        requestJson("/api/v3/chats/" + encodeURIComponent(roomId)),
+        requestJson("/api/v3/chats/" + encodeURIComponent(roomId) + "/messages?start=0")
+      ]);
+      if (state.view !== "chat-room" || state.currentChatRoom !== roomId) return;
+      const room = writeResponse(roomRaw) || {};
+      const payload = writeResponse(messagesRaw) || {};
+      const messages = Array.isArray(payload) ? payload : payload.messages || room.messages || [];
+      const signature = chatMessageSignature(messages);
+      if (signature === state.lastChatMessageSignature) return;
+      const content = $("forum-content");
+      const wasNearBottom = content.scrollHeight - content.scrollTop - content.clientHeight < 100;
+      const previousTop = content.scrollTop;
+      state.lastChatMessageSignature = signature;
+      renderChatRoom(room, messages);
+      requestAnimationFrame(() => {
+        const updated = $("forum-content");
+        updated.scrollTop = wasNearBottom ? updated.scrollHeight : previousTop;
+      });
+      showStatus("השיחה עודכנה.", false);
+    } catch (error) {
+      console.warn("[פורום אוצריא] chat refresh", error);
+    } finally {
+      state.chatRefreshInFlight = false;
     }
   }
 
@@ -2329,7 +2371,7 @@
     $("forum-content").replaceChildren(container);
     // Prefer NodeBB's bookmark (first unread post). Never use topic.index (list position) or postcount (topic end).
     const requestedIndex = Number(fallback && fallback.targetIndex || topic.bookmark || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || topic.postIndex || 0);
-    if (requestedIndex > 1) {
+    if (requestedIndex > 0) {
       requestAnimationFrame(() => {
         const content = $("forum-content");
         const exact = content.querySelector('[data-post-index="' + requestedIndex + '"]');
@@ -2544,4 +2586,5 @@
   });
   window.addEventListener("pagehide", () => { tick(); });
   setInterval(tick, 10000);
+  setInterval(refreshChatRoomSilently, 15000);
 })();
