@@ -420,3 +420,39 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 @media (max-width: 560px) {
   .categories-filter-toolbar { grid-template-columns: 1fr; }
 }
+
+
+/* Navigation, filters, drafts and accessibility refinements */
+#back-button,#forward-button{min-width:36px}
+.chat-room-search,.notification-filter{width:min(100%,420px);min-height:var(--field-height,44px);margin:0 0 var(--space-md,16px);padding:0 var(--space-smd,12px);border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:inherit}
+.chat-room-search{display:block}
+.notification-filter{display:block}
+.draft-saved-indicator{font-size:var(--text-meta,12px);color:var(--muted);align-self:center}
+.profile-presence{margin:4px 0 0;color:var(--muted);font-size:var(--text-meta,12px)}
+.profile-presence.is-online{color:var(--color-primary)}
+.post-body-collapsed{max-height:260px;overflow:hidden;position:relative}
+.post-body-collapsed:after{content:"";position:absolute;inset:auto 0 0;height:56px;background:linear-gradient(transparent,var(--card))}
+.post-expand-button{margin:0 0 var(--space-sm,8px)}
+.post-new-target{outline:2px solid var(--color-primary);outline-offset:3px;animation:forum-target-pulse 1.1s ease-in-out 2}
+@keyframes forum-target-pulse{50%{outline-offset:6px}}
+[hidden]{display:none!important}
+:root[data-forum-theme="light"]{color-scheme:light}
+:root[data-forum-theme="dark"]{color-scheme:dark}
+@media(prefers-color-scheme:dark){
+  :root[data-forum-theme="system"]{color-scheme:dark}
+}
+@media(prefers-color-scheme:light){
+  :root[data-forum-theme="system"]{color-scheme:light}
+}
+@media(max-width:760px){
+  .topbar{padding-inline:8px;gap:6px}
+  .top-actions{gap:4px}
+  .top-actions .icon-button{min-width:34px;min-height:36px;padding:0 6px}
+  .brand small{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .quota-compact{display:none}
+  .forum-toolbar{align-items:stretch;flex-direction:column;gap:8px;padding:8px}
+  .search-form{min-width:0;width:100%}
+  .view-tabs{width:100%}
+  .forum-content{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
