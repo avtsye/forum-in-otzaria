@@ -30,27 +30,15 @@
     <div class="forum-layout" id="forum-layout">
       <aside class="forum-sidebar forum-sidebar-right" aria-label="ניווט ראשי">
         <div class="sidebar-heading">ניווט בפורום</div>
-        <button type="button" data-forum-view="categories" class="sidebar-nav-item">דף הבית</button>
-        <button type="button" data-forum-view="unread" class="sidebar-nav-item">לא נקראו</button>
-        <button type="button" data-forum-view="recent" class="sidebar-nav-item">פוסטים אחרונים</button>
-        <button type="button" data-forum-view="popular" class="sidebar-nav-item">פופולרי</button>
-        <button type="button" data-forum-view="tags" class="sidebar-nav-item">תגיות</button>
-        <button type="button" data-forum-view="guides" class="sidebar-nav-item">מדריכים</button>
+        <button type="button" data-forum-view="categories" class="sidebar-nav-item" title="דף הבית" aria-label="דף הבית"><span class="sidebar-icon" aria-hidden="true">⌂</span><span class="sidebar-label">דף הבית</span></button>
+        <button type="button" data-forum-view="unread" class="sidebar-nav-item" title="לא נקראו" aria-label="לא נקראו"><span class="sidebar-icon" aria-hidden="true">●</span><span class="sidebar-label">לא נקראו</span></button>
+        <button type="button" data-forum-view="recent" class="sidebar-nav-item" title="פוסטים אחרונים" aria-label="פוסטים אחרונים"><span class="sidebar-icon" aria-hidden="true">◷</span><span class="sidebar-label">פוסטים אחרונים</span></button>
+        <button type="button" data-forum-view="popular" class="sidebar-nav-item" title="פופולרי" aria-label="פופולרי"><span class="sidebar-icon" aria-hidden="true">★</span><span class="sidebar-label">פופולרי</span></button>
+        <button type="button" data-forum-view="tags" class="sidebar-nav-item" title="תגיות" aria-label="תגיות"><span class="sidebar-icon" aria-hidden="true">◇</span><span class="sidebar-label">תגיות</span></button>
+        <button type="button" data-forum-view="guides" class="sidebar-nav-item" title="מדריכים" aria-label="מדריכים"><span class="sidebar-icon" aria-hidden="true">▤</span><span class="sidebar-label">מדריכים</span></button>
       </aside>
       <main class="forum-stage">
       <section class="forum-toolbar" aria-label="ניווט בפורום">
-        <div class="view-tabs">
-          <button class="tab-button active" id="categories-tab" type="button">דף הבית</button>
-          <button class="tab-button" id="unread-tab" type="button">לא נקראו <span class="tab-count" id="unread-count" hidden></span></button>
-          <button class="tab-button" id="guides-tab" type="button">מדריכים</button>
-          <button class="tab-button" id="recent-tab" type="button">פוסטים אחרונים</button>
-          <button class="tab-button" id="users-tab" type="button">משתמשים</button>
-          <button class="tab-button" id="popular-tab" type="button">פופולרי</button>
-          <button class="tab-button" id="tags-tab" type="button">תגיות</button>
-          <button class="tab-button" id="groups-tab" type="button">קבוצות</button>
-          <button class="tab-button" id="notifications-tab" type="button">התראות</button>
-          <button class="tab-button" id="chats-tab" type="button">צ׳אטים <span class="tab-count" id="chat-unread-count" hidden></span></button>
-        </div>
         <form class="search-form" id="search-form" role="search">
           <input id="search-input" type="search" placeholder="חיפוש בפורום…" aria-label="חיפוש בפורום">
           <button class="secondary-button" type="submit">חיפוש</button>
@@ -73,11 +61,11 @@
       </main>
       <aside class="forum-sidebar forum-sidebar-left" aria-label="קהילה וחשבון">
         <div class="sidebar-heading">קהילה וחשבון</div>
-        <button type="button" data-forum-view="users" class="sidebar-nav-item">משתמשים</button>
-        <button type="button" data-forum-view="groups" class="sidebar-nav-item">קבוצות</button>
-        <button type="button" data-forum-view="notifications" class="sidebar-nav-item">התראות</button>
-        <button type="button" data-forum-view="chats" class="sidebar-nav-item">צ׳אטים</button>
-        <button type="button" data-forum-view="account" class="sidebar-nav-item">החשבון שלי</button>
+        <button type="button" data-forum-view="users" class="sidebar-nav-item" title="משתמשים" aria-label="משתמשים"><span class="sidebar-icon" aria-hidden="true">♙</span><span class="sidebar-label">משתמשים</span></button>
+        <button type="button" data-forum-view="groups" class="sidebar-nav-item" title="קבוצות" aria-label="קבוצות"><span class="sidebar-icon" aria-hidden="true">♧</span><span class="sidebar-label">קבוצות</span></button>
+        <button type="button" data-forum-view="notifications" class="sidebar-nav-item" title="התראות" aria-label="התראות"><span class="sidebar-icon" aria-hidden="true">♢</span><span class="sidebar-label">התראות</span><span class="sidebar-count" id="sidebar-notification-count" hidden></span></button>
+        <button type="button" data-forum-view="chats" class="sidebar-nav-item" title="צ׳אטים" aria-label="צ׳אטים"><span class="sidebar-icon" aria-hidden="true">✉</span><span class="sidebar-label">צ׳אטים</span><span class="sidebar-count" id="sidebar-chat-count" hidden></span></button>
+        <button type="button" data-forum-view="account" class="sidebar-nav-item" title="החשבון שלי" aria-label="החשבון שלי"><span class="sidebar-icon" aria-hidden="true">⚙</span><span class="sidebar-label">החשבון שלי</span></button>
       </aside>
     </div>
 
