@@ -1188,7 +1188,17 @@
         date.textContent = item.datetimeISO ? new Date(item.datetimeISO).toLocaleString("he-IL") : "";
         content.append(body, date);
         button.append(content);
-        button.addEventListener("click", () => {
+        button.addEventListener("click", async () => {
+          if (!item.read && item.nid && state.loggedInUser) {
+            try {
+              await writeJson("/api/v3/notifications/" + encodeURIComponent(item.nid) + "/read", "PUT", {});
+              item.read = true;
+              button.classList.remove("notification-unread");
+            } catch (error) {
+              showStatus("לא ניתן לסמן את ההתראה כנקראה: " + error.message, true);
+              return;
+            }
+          }
           if (item.path) openNotificationTarget(item.path);
           else showStatus("להתראה הזאת לא צורף קישור ליעד.", true);
         });
@@ -1582,6 +1592,17 @@
           showStatus("לא ניתן לעדכן את המעקב: " + error.message, true);
         }
       });
+      const ignoreButton = makeButton(topic.isIgnoring ? "הפסק התעלמות" : "התעלם מהדיון", "secondary-button", async () => {
+        ignoreButton.disabled = true;
+        try {
+          await writeJson("/api/v3/topics/" + encodeURIComponent(tid) + "/ignore", topic.isIgnoring ? "DELETE" : "PUT", {});
+          showStatus(topic.isIgnoring ? "ההתעלמות מהדיון הופסקה." : "הדיון הועבר להתעלמות.", false);
+          await loadTopic(fallback);
+        } catch (error) {
+          ignoreButton.disabled = false;
+          showStatus("לא ניתן לעדכן את מצב ההתעלמות: " + error.message, true);
+        }
+      });
       const unreadButton = makeButton("סמן כלא נקרא", "secondary-button", async () => {
         unreadButton.disabled = true;
         try {
@@ -1594,7 +1615,7 @@
           showStatus("לא ניתן לסמן את הדיון כלא נקרא: " + error.message, true);
         }
       });
-      topicControls.append(followButton, unreadButton);
+      topicControls.append(followButton, ignoreButton, unreadButton);
     }
     if (topicControls.childElementCount) container.append(topicControls);
     const posts = Array.isArray(topic.posts) ? topic.posts : Array.isArray(data.posts) ? data.posts : [];
