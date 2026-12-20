@@ -29,13 +29,15 @@
     </header>
 
     <div class="forum-layout" id="forum-layout">
-              <div class="sidebar-heading">ניווט בפורום</div>
+      <aside class="forum-sidebar forum-sidebar-right" aria-label="ניווט בפורום">
+        <div class="sidebar-heading">ניווט בפורום</div>
         <button type="button" data-forum-view="categories" class="sidebar-nav-item" title="דף הבית" aria-label="דף הבית"><i class="sidebar-icon fa fa-home" aria-hidden="true"></i><span class="sidebar-label">דף הבית</span></button>
         <button type="button" data-forum-view="recent" class="sidebar-nav-item" title="פוסטים אחרונים" aria-label="פוסטים אחרונים"><i class="sidebar-icon fa fa-clock-o" aria-hidden="true"></i><span class="sidebar-label">פוסטים אחרונים</span></button>
-        <button type="button" data-forum-view="unread" class="sidebar-nav-item" title="לא נקראו" aria-label="לא נקראו"><i class="sidebar-icon fa fa-inbox" aria-hidden="true"></i><span class="sidebar-label">לא נקראו</span></button>
+        <button type="button" data-forum-view="unread" class="sidebar-nav-item" title="לא נקראו" aria-label="לא נקראו"><i class="sidebar-icon fa fa-inbox" aria-hidden="true"></i><span class="sidebar-label">לא נקראו</span><span class="sidebar-count" id="sidebar-unread-count" hidden></span></button>
         <button type="button" data-forum-view="popular" class="sidebar-nav-item" title="פופולרי" aria-label="פופולרי"><i class="sidebar-icon fa fa-line-chart" aria-hidden="true"></i><span class="sidebar-label">פופולרי</span></button>
         <button type="button" data-forum-view="tags" class="sidebar-nav-item" title="תגיות" aria-label="תגיות"><i class="sidebar-icon fa fa-tags" aria-hidden="true"></i><span class="sidebar-label">תגיות</span></button>
-        <button type="button" data-forum-view="guides" class="sidebar-nav-item" title="מדריכים" aria-label="מדריכים"><i class="sidebar-icon fa fa-book" aria-hidden="true"></i><span class="sidebar-label">מדריכים</span></button></aside>
+        <button type="button" data-forum-view="guides" class="sidebar-nav-item" title="מדריכים" aria-label="מדריכים"><i class="sidebar-icon fa fa-book" aria-hidden="true"></i><span class="sidebar-label">מדריכים</span></button>
+      </aside>
       <main class="forum-stage">
       <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
       <section id="forum-content" class="forum-content" aria-live="polite">
