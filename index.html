@@ -69,7 +69,6 @@
         </div>
       </aside>
       <main class="forum-stage">
-      <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
       <section id="forum-content" class="forum-content" aria-live="polite">
         <div class="loading-state">טוען את הפורום…</div>
       </section>
@@ -108,6 +107,7 @@
       </aside>
     </div>
 
+    <div id="status-message" class="status-message" role="status" aria-live="polite" hidden><span class="status-message-text"></span><button type="button" id="status-message-close" class="status-message-close" aria-label="סגירת הודעה" title="סגירה">×</button></div>
     <footer class="usage-bar">
       <div class="usage-label"><span>זמן שימוש היום</span><strong id="time-used">0 דקות</strong></div>
       <div class="progress-track" role="progressbar" aria-label="ניצול המכסה היומית" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress-track"><div id="time-progress" class="progress-fill"></div></div>
@@ -143,6 +143,7 @@
       <input id="daily-limit" type="number" min="1" max="1440" step="1" value="30" required>
       <p class="field-help">אפשר לבחור מכסה אישית. אין הפסקה כפויה כל 15 דקות. בחירת כיווץ הסרגלים נשמרת אוטומטית.</p>
       <div class="settings-reset-row"><div><strong>איפוס זמן השימוש היום</strong><small>מחזיר את מונה השימוש לאפס.</small></div><button class="secondary-button" type="button" id="reset-usage-button">איפוס מונה</button></div>
+      <div class="settings-reset-row"><div><strong>עיצוב הטקסט</strong><small>גודל, גופן וצבע לכותרות ולהודעות.</small></div><button class="secondary-button" type="button" id="text-appearance-button">התאמה אישית</button></div>
       <div class="dialog-actions">
         <button class="secondary-button" value="cancel">ביטול</button>
         <button class="primary-button" id="save-settings" value="default">שמירה</button>
