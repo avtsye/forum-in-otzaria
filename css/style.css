@@ -482,3 +482,24 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
   --color-secondary-container:ButtonFace!important;--color-on-secondary-container:ButtonText!important;
   --color-outline-variant:GrayText!important;--color-outline:GrayText!important;
 }
+
+
+/* NodeBB-like Markdown composer and profile previews */
+.composer-tools{display:flex;align-items:center;gap:var(--space-xs,4px);flex-wrap:wrap;margin-block:var(--space-sm,8px)}
+.composer-format-toolbar{display:flex;align-items:center;gap:3px;flex-wrap:wrap;padding:4px;border:1px solid var(--color-outline-variant);border-radius:4px;background:var(--color-surface-container-low)}
+.composer-format-button{min-width:34px;min-height:34px;padding:3px 8px;border:1px solid transparent;border-radius:4px;background:transparent;color:var(--color-on-surface);font-family:inherit;font-size:13px;font-weight:600;line-height:1.2}
+.composer-format-button:hover,.composer-format-button:focus-visible{background:var(--color-surface-container-high);border-color:var(--color-outline-variant)}
+.composer-shortcut-hint{font-size:var(--text-meta,12px);color:var(--color-on-surface-variant)}
+.forum-content{position:relative}
+.forum-user-link{display:inline;color:var(--color-primary);cursor:pointer;text-decoration:none;text-underline-offset:2px}
+.forum-user-link:hover,.forum-user-link:focus-visible{text-decoration:underline}
+.user-avatar[data-user-slug]{cursor:pointer}
+.forum-user-hover-card{position:fixed;z-index:10000;width:min(290px,calc(100vw - 16px));padding:12px;border:1px solid var(--color-outline-variant);border-radius:6px;background:var(--color-surface);color:var(--color-on-surface);box-shadow:0 6px 24px rgba(0,0,0,.18);font-size:13px;direction:rtl}
+.forum-user-hover-heading{display:flex;align-items:center;gap:10px}
+.forum-user-hover-heading>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.forum-user-hover-heading strong{font-size:14px}
+.forum-user-hover-heading span{color:var(--color-on-surface-variant);font-size:12px}
+.forum-user-hover-card p{margin:9px 0;color:var(--color-on-surface-variant);line-height:1.5}
+.forum-user-hover-open{border:0;border-radius:4px;background:var(--color-primary);color:var(--color-on-primary);padding:6px 10px;font:inherit;cursor:pointer}
+.post-body a[title]{text-decoration-thickness:1px;text-underline-offset:2px}
+.post-body a:hover{cursor:pointer}
