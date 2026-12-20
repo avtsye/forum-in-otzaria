@@ -1575,6 +1575,18 @@
       item.textContent = categoryName;
       meta.append(item);
     }
+    [
+      topic.pinned ? "נעוץ" : "",
+      topic.locked ? "נעול" : "",
+      topic.isFollowing ? "במעקב" : "",
+      Number.isFinite(Number(topic.postcount)) ? Number(topic.postcount).toLocaleString("he-IL") + " הודעות" : "",
+      Number.isFinite(Number(topic.viewcount)) ? Number(topic.viewcount).toLocaleString("he-IL") + " צפיות" : "",
+      Array.isArray(topic.tags) ? topic.tags.map(tag => typeof tag === "string" ? tag : tag.value).filter(Boolean).join(" · ") : ""
+    ].filter(Boolean).forEach(value => {
+      const item = document.createElement("span");
+      item.textContent = safeText(value);
+      meta.append(item);
+    });
     header.append(heading, meta);
     container.append(header);
     const topicControls = document.createElement("div");
@@ -1727,7 +1739,11 @@
             save.type = "submit";
             save.className = "primary-button";
             save.textContent = "שמירת שינויים";
-            const cancel = makeButton("ביטול", "secondary-button", () => editForm.remove());
+            const cancel = makeButton("ביטול", "secondary-button", () => {
+              editForm.remove();
+              body.hidden = false;
+              postActions.hidden = false;
+            });
             editActions.append(save, cancel);
             editForm.append(editor, editActions);
             body.hidden = true;
