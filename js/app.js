@@ -1006,8 +1006,9 @@
         const explicit = Number(data.unreadCount ?? data.unread_count);
         const items = Array.isArray(data.notifications) ? data.notifications : [];
         const count = unreadNids !== null ? unreadNids : Number.isFinite(explicit) ? explicit : items.filter(item => item && item.read !== true).length;
-        state.notificationUnreadCount = Math.max(0, Number(count) || 0);
-        updateNotificationBadge();
+        const previousCount=state.notificationUnreadCount;
+        state.notificationUnreadCount=Math.max(0,Number(count)||0);updateNotificationBadge();
+        if(previousCount!==null&&state.notificationUnreadCount>previousCount){const newest=items.find(item=>item&&!item.read);showStatus(newest?"התראה חדשה: "+htmlToText(newest.bodyShort||"נוספה התראה לחשבונך."):"נוספו "+(state.notificationUnreadCount-previousCount)+" התראות חדשות.");}
       }
       const chats = tasks[2];
       if (chats.status === "fulfilled") {
@@ -1584,7 +1585,8 @@
     const loading = document.createElement("div"); loading.className = "forum-preview-empty"; loading.textContent = "טוען…"; list.append(loading);
     if (!dialog.open) dialog.showModal();
     try {
-      if (kind === "notifications") {
+      if (kind === "notifications") return loadNotifications();
+    if (kind === "notifications") {
         const data = await requestJson("/api/notifications");
         const items = (Array.isArray(data.notifications) ? data.notifications : []).slice(0, 12);
         list.replaceChildren();
@@ -2098,7 +2100,8 @@
     topics.forEach((topic) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "topic-card" + (topic.unread ? " topic-unread" : " topic-read");
+      const hasUnread=topic.unread===true||Number(topic.unreadCount||topic.newPostCount||topic.unreadPosts||0)>0||Boolean(topic.teaser&&topic.teaser.unread===true);
+      button.className = "topic-card" + (hasUnread ? " topic-unread" : " topic-read");
       const authorUser = topic.user || topic.teaser && topic.teaser.user || topic.lastpost && topic.lastpost.user || {};
       const authorRow = document.createElement("span");
       authorRow.className = "topic-author-row";
@@ -2114,7 +2117,7 @@
       const titleNode = document.createElement("span");
       titleNode.className = "topic-title";
       titleNode.textContent = safeText(topic.title || topic.titleRaw || "דיון ללא כותרת");
-      if (topic.unread || unreadOnly) {
+      if (hasUnread || unreadOnly) {
         const unreadMark = document.createElement("span");
         unreadMark.className = "topic-unread-mark";
         unreadMark.textContent = "לא נקרא";
@@ -2284,6 +2287,8 @@
       const category = state.currentCategory;
       category.meta = data;
       category.topics = normalizeTopics(data);
+      if(state.loggedInUser){try{const unreadData=await requestJson("/api/unread");const unreadIds=new Set(normalizeTopics(unreadData).map(item=>String(item.tid||item.topic_id||item.id||"")));category.topics.forEach(item=>{const id=String(item.tid||item.topic_id||item.id||"");if(id&&unreadIds.has(id))item.unread=true;});}catch(_){console.info("[פורום אוצריא] לא ניתן להשלים סימון דיונים שלא נקראו בקטגוריה.");}}
+      category.topics.forEach(item=>{if(Number(item.unreadCount||item.newPostCount||item.unreadPosts||0)>0||item.unread===true||(item.teaser&&item.teaser.unread===true))item.unread=true;});
       const nextStart = Number(data && data.nextStart);
       category.nextStart = Number.isFinite(nextStart) && nextStart > 0 ? nextStart : null;
       const total = Number(data && (data.topic_count ?? data.topicCount ?? data.totalTopicCount));
@@ -2916,6 +2921,7 @@
     }
     let linkedPostId=(target.hash.match(/^#(?:pid|post-?)(\d+)$/i)||[])[1]||"";
     let route=target.pathname;const earlyPrefix=new URL(FORUM_BASE_URL).pathname.replace(/\/$/,"");
+    if(route===earlyPrefix)route="/";else if(route.startsWith(earlyPrefix+"/"))route=route.slice(earlyPrefix.length);
     const earlyParts=route.startsWith(earlyPrefix+"/")?route.slice(earlyPrefix.length).split("/").filter(Boolean):route.split("/").filter(Boolean);
     if(!linkedPostId&&earlyParts[0]==="post"&&/^\d+$/.test(earlyParts[1]||""))linkedPostId=earlyParts[1];
     if(linkedPostId){const canonical=await requestRaw("/api/post/"+encodeURIComponent(linkedPostId));if(!canonical.ok||!canonical.text.trim()){showStatus("לא ניתן לאתר את ההודעה שאליה מפנה הקישור.",true);return;}try{target=new URL(canonical.text.trim(),FORUM_BASE_URL+"/");target.hash="";route=target.pathname;}catch(_){showStatus("שרת הפורום החזיר כתובת לא תקינה להודעה.",true);return;}}
@@ -3127,11 +3133,12 @@
     // Keep every same-forum link inside this plugin instead of handing it to the
     // host browser. External links retain their normal external-browser behavior.
     $("forum-content").addEventListener("click", (event) => {
-      const anchor = event.target && event.target.closest ? event.target.closest("a[data-forum-internal='true']") : null;
-      if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      event.stopPropagation();
-      openNotificationTarget(anchor.href);
+      const anchor=event.target&&event.target.closest?event.target.closest("a[href]"):null;
+      if(!anchor||event.defaultPrevented||event.button!==0||event.metaKey||event.ctrlKey||event.shiftKey||event.altKey)return;
+      let target;try{target=new URL(anchor.href,FORUM_BASE_URL+"/");}catch(_){return;}
+      const origin=new URL(FORUM_BASE_URL).origin,prefix=new URL(FORUM_BASE_URL).pathname.replace(/\/$/,"");
+      const internal=target.origin===origin&&(target.pathname===prefix||target.pathname.startsWith(prefix+"/")||/^\/(topic|category|post|user|tag|tags|popular|unread|recent|search|users|groups)(\/|$)/.test(target.pathname));
+      if(!internal)return;event.preventDefault();event.stopPropagation();openNotificationTarget(target.href);
     });
     $("settings-button").addEventListener("click",openSettings);
     const collapsedKey="otzaria-forum-sidebars-collapsed:v1";
@@ -3146,7 +3153,7 @@
     setSidebarsCollapsed(savedCollapsed);
     if($("sidebar-collapse-button"))$("sidebar-collapse-button").addEventListener("click",()=>setSidebarsCollapsed(!$("forum-layout").classList.contains("sidebars-collapsed")));
     if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const opened=layout.classList.toggle("sidebars-open-mobile");$("sidebar-toggle").setAttribute("aria-expanded",opened?"true":"false");$("sidebar-toggle").title=opened?"הסתרת סרגלי הצד":"הצגת סרגלי הצד";});
-    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="terms")loadForumTerms();else if(v==="unsolved")loadUnsolved();else if(v==="drafts")renderDrafts();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")openSidebarPreview("notifications");else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");}));
+    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="terms")loadForumTerms();else if(v==="unsolved")loadUnsolved();else if(v==="drafts")renderDrafts();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")loadNotifications();else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
     if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
     if ($("forward-button")) $("forward-button").addEventListener("click", () => history.forward());
@@ -3175,7 +3182,10 @@
       }
     });
     if($("sidebar-search-open"))$("sidebar-search-open").addEventListener("click",openSearchDialog);
-    if($("sidebar-profile-button"))$("sidebar-profile-button").addEventListener("click",()=>{const menu=$("profile-dropdown"),open=menu.hidden;menu.hidden=!open;$("sidebar-profile-button").setAttribute("aria-expanded",open?"true":"false");});
+    if($("sidebar-profile-button"))$("sidebar-profile-button").addEventListener("click",()=>{
+      const menu=$("profile-dropdown"),button=$("sidebar-profile-button"),open=menu.hidden;menu.hidden=!open;button.setAttribute("aria-expanded",open?"true":"false");
+      if(open){menu.style.position="fixed";menu.style.left="8px";menu.style.right="auto";const rect=button.getBoundingClientRect();requestAnimationFrame(()=>{const width=menu.getBoundingClientRect().width||270,height=menu.getBoundingClientRect().height||320;menu.style.left=Math.max(8,Math.min(window.innerWidth-width-8,rect.left))+"px";menu.style.top=Math.max(8,Math.min(window.innerHeight-height-8,rect.bottom+6))+"px";});}
+    });
     if($("profile-open-button"))$("profile-open-button").addEventListener("click",()=>{closeProfileMenu();if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();});
     if($("profile-favorites-button"))$("profile-favorites-button").addEventListener("click",()=>openProfileRoute("/bookmarks"));
     if($("profile-edit-button"))$("profile-edit-button").addEventListener("click",()=>openProfileRoute("/edit"));
