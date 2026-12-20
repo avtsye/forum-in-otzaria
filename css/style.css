@@ -357,3 +357,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .composer-preview pre{white-space:pre;overflow:auto}
 .composer-preview table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}
 .composer-preview th,.composer-preview td{padding:var(--space-sm,8px);border:1px solid var(--color-outline-variant)}
+
+.composer-character-counter{color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);font-variant-numeric:tabular-nums}
+.composer-character-limit{color:var(--color-error);font-weight:700}
