@@ -530,7 +530,17 @@
       }
       if (node.tagName === "A") {
         const href = safeMediaUrl(node.getAttribute("href"));
-        if (href) { element.href = href; element.target = "_blank"; element.rel = "noopener noreferrer"; }
+        if (href) {
+          element.href = href;
+          const forumOrigin = new URL(FORUM_BASE_URL).origin;
+          if (new URL(href).origin === forumOrigin) {
+            element.dataset.forumInternal = "true";
+            element.removeAttribute("target");
+          } else {
+            element.target = "_blank";
+            element.rel = "noopener noreferrer";
+          }
+        }
       }
       Array.from(node.childNodes || []).forEach(child => element.append(copyNode(child)));
       return element;
@@ -2350,8 +2360,18 @@
       try { return decodeURIComponent(part); } catch (_) { return part; }
     });
     state.returnView = state.view === "topic" ? state.returnView : state.view;
+    if (parts[0] === "post" && parts[1] && /^\d+$/.test(parts[1])) {
+      // NodeBB's /post/:pid route resolves a post ID to its canonical topic URL.
+      // The API returns a plain-text URL, so do not try to parse it as JSON.
+      const canonical = await requestRaw("/api/post/" + encodeURIComponent(parts[1]));
+      if (!canonical.ok || !canonical.text.trim()) {
+        showStatus("לא ניתן לאתר את ההודעה המקושרת בתוך הפורום.", true);
+        return;
+      }
+      return openNotificationTarget(canonical.text.trim());
+    }
     if (parts[0] === "topic" && parts[1] && /^\d+$/.test(parts[1])) {
-      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מהתראה", targetIndex: Number(parts[3] || 0) };
+      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מקושר", targetIndex: Number(parts[3] || 0) };
       state.currentTopic = topic;
       return loadTopic(topic);
     }
@@ -2395,6 +2415,15 @@
   }
 
   function wireUi() {
+    // Keep every same-forum link inside this plugin instead of handing it to the
+    // host browser. External links retain their normal external-browser behavior.
+    $("forum-content").addEventListener("click", (event) => {
+      const anchor = event.target && event.target.closest ? event.target.closest("a[data-forum-internal='true']") : null;
+      if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      openNotificationTarget(anchor.href);
+    });
     $("settings-button").addEventListener("click", openSettings);
     $("blocked-settings").addEventListener("click", openSettings);
     $("refresh-button").addEventListener("click", refreshCurrent);
