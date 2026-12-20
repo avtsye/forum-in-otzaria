@@ -1480,6 +1480,70 @@
   function renderTopics(topics, title, unreadOnly = false) {
     const container = document.createElement("div");
     container.append(sectionHeading(title, "הנתונים נטענים ישירות מהפורום המקורי."));
+    if (state.view === "category" && state.currentCategory && state.loggedInUser) {
+      const createButton = makeButton("דיון חדש", "primary-button new-topic-trigger", () => {
+        if (container.querySelector(".new-topic-form")) return;
+        const form = document.createElement("form");
+        form.className = "new-topic-form";
+        const formTitle = document.createElement("h2");
+        formTitle.textContent = "פתיחת דיון חדש";
+        const titleInput = document.createElement("input");
+        titleInput.type = "text";
+        titleInput.maxLength = 255;
+        titleInput.required = true;
+        titleInput.placeholder = "כותרת הדיון";
+        const tagsInput = document.createElement("input");
+        tagsInput.type = "text";
+        tagsInput.placeholder = "תגיות, מופרדות בפסיקים (לא חובה)";
+        const contentInput = document.createElement("textarea");
+        contentInput.rows = 6;
+        contentInput.maxLength = 20000;
+        contentInput.required = true;
+        contentInput.placeholder = "תוכן ההודעה הראשונה";
+        const actions = document.createElement("div");
+        actions.className = "new-topic-actions";
+        const submit = document.createElement("button");
+        submit.type = "submit";
+        submit.className = "primary-button";
+        submit.textContent = "פרסום הדיון";
+        const cancel = makeButton("ביטול", "secondary-button", () => form.remove());
+        actions.append(submit, cancel);
+        form.append(formTitle, titleInput, tagsInput, contentInput);
+        addComposerTools(form, contentInput);
+        form.append(actions);
+        container.insertBefore(form, container.querySelector(".topic-list") || null);
+        titleInput.focus();
+        form.addEventListener("submit", async event => {
+          event.preventDefault();
+          const title = titleInput.value.trim();
+          const content = contentInput.value.trim();
+          if (!title || !content) return;
+          submit.disabled = true;
+          submit.textContent = "מפרסם…";
+          try {
+            const tags = tagsInput.value.split(",").map(tag => tag.trim()).filter(Boolean).slice(0, 5);
+            const created = await writeJson("/api/v3/topics/", "POST", {
+              cid: Number(state.currentCategory.cid),
+              title,
+              content,
+              tags
+            });
+            const newTopic = created && (created.topic || created);
+            showStatus("הדיון פורסם בהצלחה.", false);
+            if (newTopic && newTopic.tid) {
+              openTopic({ tid: newTopic.tid, slug: newTopic.slug || "", title: newTopic.title || title });
+            } else {
+              loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name);
+            }
+          } catch (error) {
+            submit.disabled = false;
+            submit.textContent = "פרסום הדיון";
+            showStatus("לא ניתן לפרסם את הדיון: " + error.message, true);
+          }
+        });
+      });
+      container.append(createButton);
+    }
     const list = document.createElement("div");
     list.className = "topic-list";
     if (!topics.length) {
@@ -1604,6 +1668,7 @@
 
   async function loadCategory(cid, slug, name) {
     state.view = "category";
+    state.currentCategory = { cid: String(cid), slug: String(slug || ""), name: name || "דיוני הקטגוריה" };
     updateTabs();
     showStatus("");
     setLoading("טוען דיוני קטגוריה…");
@@ -1731,6 +1796,44 @@
         }
       });
       topicControls.append(followButton, ignoreButton, unreadButton);
+      if (topic.privileges && topic.privileges.view_thread_tools) {
+        const lockButton = makeButton(topic.locked ? "פתח את הדיון" : "נעל את הדיון", "secondary-button", async () => {
+          lockButton.disabled = true;
+          try {
+            await writeJson("/api/v3/topics/" + encodeURIComponent(tid) + "/lock", topic.locked ? "DELETE" : "PUT", {});
+            await loadTopic(fallback);
+          } catch (error) {
+            lockButton.disabled = false;
+            showStatus("לא ניתן לשנות את מצב נעילת הדיון: " + error.message, true);
+          }
+        });
+        const pinButton = makeButton(topic.pinned ? "בטל נעיצה" : "נעץ דיון", "secondary-button", async () => {
+          pinButton.disabled = true;
+          try {
+            await writeJson("/api/v3/topics/" + encodeURIComponent(tid) + "/pin", topic.pinned ? "DELETE" : "PUT", {});
+            await loadTopic(fallback);
+          } catch (error) {
+            pinButton.disabled = false;
+            showStatus("לא ניתן לשנות את מצב הנעיצה: " + error.message, true);
+          }
+        });
+        topicControls.append(lockButton, pinButton);
+      }
+      if (topic.privileges && topic.privileges["topics:delete"]) {
+        const deleteTopicButton = makeButton("מחיקת הדיון", "secondary-button", async () => {
+          if (!window.confirm("למחוק את הדיון?")) return;
+          deleteTopicButton.disabled = true;
+          try {
+            await writeJson("/api/v3/topics/" + encodeURIComponent(tid) + "/state", "DELETE", {});
+            showStatus("הדיון נמחק.", false);
+            loadRecent();
+          } catch (error) {
+            deleteTopicButton.disabled = false;
+            showStatus("לא ניתן למחוק את הדיון: " + error.message, true);
+          }
+        });
+        topicControls.append(deleteTopicButton);
+      }
     }
     if (topicControls.childElementCount) container.append(topicControls);
     const posts = Array.isArray(topic.posts) ? topic.posts : Array.isArray(data.posts) ? data.posts : [];
