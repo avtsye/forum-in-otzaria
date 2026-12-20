@@ -816,7 +816,8 @@
     const request = ++state.requestId;
     try {
       const requestedIndex = Number(topic.targetIndex || 0);
-      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/" + (requestedIndex > 1 ? requestedIndex : 1));
+      const sortQuery = topic.sort ? "?sort=" + encodeURIComponent(topic.sort) : "";
+      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/" + (requestedIndex > 1 ? requestedIndex : 1) + sortQuery);
       if (request !== state.requestId) return;
       renderTopic(data, topic);
       $("connection-label").textContent = "דיון מהפורום המקורי";
@@ -1671,6 +1672,28 @@
     container.append(header);
     const topicControls = document.createElement("div");
     topicControls.className = "topic-controls";
+    const sortLabel = document.createElement("label");
+    sortLabel.className = "topic-sort-label";
+    sortLabel.textContent = "סדר הודעות";
+    const sortSelect = document.createElement("select");
+    sortSelect.className = "topic-sort-select";
+    [
+      ["oldest_to_newest", "מהישן לחדש"],
+      ["newest_to_oldest", "מהחדש לישן"],
+      ["most_votes", "לפי הצבעות"]
+    ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      sortSelect.append(option);
+    });
+    sortSelect.value = fallback.sort || topic.sortOption || "oldest_to_newest";
+    sortSelect.addEventListener("change", () => {
+      const nextTopic = { ...fallback, sort: sortSelect.value };
+      state.currentTopic = nextTopic;
+      loadTopic(nextTopic);
+    });
+    topicControls.append(sortLabel, sortSelect);
     if (state.loggedInUser) {
       const tid = topic.tid || fallback.tid;
       const followButton = makeButton(topic.isFollowing ? "הפסק מעקב" : "עקוב אחר הדיון", "secondary-button", async () => {
