@@ -26,7 +26,10 @@
     unreadCount: null,
     currentChatRoom: null,
     chatRefreshInFlight: false,
-    lastChatMessageSignature: ""
+    lastChatMessageSignature: "",
+    historyApplying: false,
+    themeMode: "system",
+    chatRefreshNotice: false
   };
 
   function localDayKey(date = new Date()) {
@@ -145,6 +148,34 @@
     element.textContent = message;
     element.dataset.error = isError ? "true" : "false";
     element.hidden = !message;
+  }
+
+  function pushForumHistory(path) {
+    if (state.historyApplying || !path) return;
+    try { const token = "#forum=" + encodeURIComponent(path); if (location.hash !== token) history.pushState({ forumPlugin: true }, "", token); }
+    catch (error) { console.warn("[פורום אוצריא] history", error); }
+  }
+  function restoreForumHistory() {
+    const match = location.hash.match(/^#forum=(.*)$/); if (!match) return;
+    let path = ""; try { path = decodeURIComponent(match[1]); } catch (_) { return; }
+    state.historyApplying = true;
+    try {
+      if (path.startsWith("/chat/")) return openChatRoom(decodeURIComponent(path.slice(6)));
+      if (path.startsWith("/search/")) return searchForum(decodeURIComponent(path.slice(8)));
+      return openNotificationTarget(new URL(path, FORUM_BASE_URL).toString());
+    } finally { setTimeout(() => { state.historyApplying = false; }, 0); }
+  }
+  function toggleThemeMode() {
+    const next = state.themeMode === "dark" ? "light" : state.themeMode === "light" ? "system" : "dark";
+    state.themeMode = next; document.documentElement.dataset.forumTheme = next;
+    const button = $("theme-button");
+    if (button) { button.textContent = next === "dark" ? "☾" : next === "light" ? "☀" : "◐"; button.title = "ערכת נושא: " + (next === "system" ? "לפי המערכת" : next === "dark" ? "כהה" : "בהירה"); }
+    try { localStorage.setItem("otzaria-forum-theme", next); } catch (_) {}
+  }
+  function clearComposerDraft(textarea) {
+    const key = textarea && textarea.dataset && textarea.dataset.draftKey; if (!key) return;
+    try { localStorage.removeItem(key); } catch (_) {}
+    const notice = textarea.closest("form")?.querySelector(".draft-saved-indicator"); if (notice) notice.textContent = "";
   }
 
   function setLoading(message) {
@@ -559,6 +590,14 @@
   }
 
   function addComposerTools(form, textarea) {
+    const draftContext = form.className || "composer";
+    const draftKey = "otzaria-forum-draft:" + String(state.loggedInUser && state.loggedInUser.uid || "guest") + ":" + draftContext + ":" + String(state.currentTopic && state.currentTopic.tid || state.currentChatRoom || state.currentCategory && state.currentCategory.cid || "general");
+    textarea.dataset.draftKey = draftKey;
+    try { const draft = localStorage.getItem(draftKey); if (draft && !textarea.value) textarea.value = draft; } catch (_) {}
+    const draftIndicator = document.createElement("span");
+    draftIndicator.className = "draft-saved-indicator";
+    draftIndicator.setAttribute("aria-live", "polite");
+    textarea.addEventListener("input", () => { try { if (textarea.value) { localStorage.setItem(draftKey, textarea.value); draftIndicator.textContent = "טיוטה נשמרת אוטומטית"; } else { localStorage.removeItem(draftKey); draftIndicator.textContent = ""; } } catch (_) { draftIndicator.textContent = "שמירת טיוטה אינה זמינה"; } });
     const tools = document.createElement("div");
     tools.className = "composer-tools";
     textarea.addEventListener("keydown", (event) => {
@@ -579,8 +618,9 @@
       });
       tools.append(picker);
     });
-    const uploadButton = makeButton("העלאת תמונה אינה נתמכת כרגע", "secondary-button", () => showStatus("העלאת תמונות תופעל לאחר שאוצריא תאפשר שליחת קבצים בינאריים לשרת NodeBB.", true));
+    const uploadButton = makeButton("צירוף קובץ", "secondary-button", () => showStatus("צירוף קבצים יופעל לאחר שתתווסף תמיכה בטוחה בגוף בינארי ב־SDK ובשרת הפורום. לא נשלח קובץ בצורה שעלולה לשבש אותו.", true));
     uploadButton.disabled = true;
+    uploadButton.title = "ממתין לתמיכה בהעלאת קבצים בינאריים";
     const previewButton = makeButton("תצוגה מקדימה", "secondary-button composer-preview-toggle", () => {
       const opening = preview.hidden;
       preview.hidden = !opening;
@@ -620,7 +660,7 @@
       renderRichContent(preview, textarea.value);
     };
     textarea.addEventListener("input", () => { if (!preview.hidden) updatePreview(); });
-    tools.append(emojiButton, uploadButton, previewButton, characterCounter, shortcutHint);
+    tools.append(emojiButton, uploadButton, previewButton, characterCounter, shortcutHint, draftIndicator);
     form.append(tools, preview);
   }
 
@@ -742,6 +782,7 @@
       $("login-dialog").showModal();
       return;
     }
+    pushForumHistory("/unread");
     state.view = "unread";
     updateTabs();
     showStatus("");
@@ -788,6 +829,7 @@
   }
 
   async function loadRecent() {
+    pushForumHistory("/recent");
     state.view = "recent";
     updateTabs();
     showStatus("");
@@ -808,6 +850,7 @@
   }
 
   async function loadCategories() {
+    pushForumHistory("/");
     state.view = "categories";
     updateTabs();
     showStatus("");
@@ -828,6 +871,7 @@
   }
 
   async function loadTopic(topic) {
+    pushForumHistory("/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug || "") + "/" + Math.max(1, Number(topic.targetIndex || 1)));
     state.view = "topic";
     updateTabs();
     showStatus("");
@@ -851,6 +895,7 @@
   async function searchForum(term) {
     const query = term.trim();
     if (!query) return loadRecent();
+    pushForumHistory("/search/" + encodeURIComponent(query));
     state.view = "search";
     updateTabs();
     showStatus("");
@@ -928,6 +973,7 @@
 
   async function loadUserProfile(userslug) {
     if (!userslug) return;
+    pushForumHistory("/user/" + encodeURIComponent(userslug));
     state.view = "user";
     state.currentUser = userslug;
     updateTabs();
@@ -961,6 +1007,8 @@
     const username = document.createElement("p");
     username.textContent = user.username ? "@" + user.username : "";
     identity.append(name, username);
+    const presence = user.online === true || user.status === "online" ? "מחובר כעת" : user.online === false || user.status === "offline" ? "לא מחובר" : "";
+    if (presence) { const status = document.createElement("p"); status.className = "profile-presence" + (presence === "מחובר כעת" ? " is-online" : ""); status.textContent = presence; identity.append(status); }
     header.append(avatar, identity);
     card.append(header);
     const stats = document.createElement("div");
@@ -1119,6 +1167,7 @@
 
   async function loadTagTopics(tag) {
     if (!tag) return;
+    pushForumHistory("/tag/" + encodeURIComponent(tag));
     state.currentTag = tag;
     state.view = "tag";
     showStatus("");
@@ -1198,6 +1247,9 @@
       const items = Array.isArray(data.notifications) ? data.notifications : [];
       const container = document.createElement("div");
       container.append(sectionHeading("התראות", data.unreadNids ? data.unreadNids.length + " התראות שלא נקראו" : ""));
+      const filter = document.createElement("select");
+      filter.className = "notification-filter"; filter.setAttribute("aria-label", "סינון התראות");
+      [["all","כל ההתראות"],["unread","לא נקראו"],["read","נקראו"]].forEach(([value,label]) => { const option=document.createElement("option"); option.value=value; option.textContent=label; filter.append(option); });
       const list = document.createElement("div");
       list.className = "notification-list";
       items.forEach((item) => {
@@ -1213,11 +1265,13 @@
         date.textContent = item.datetimeISO ? new Date(item.datetimeISO).toLocaleString("he-IL") : "";
         content.append(body, date);
         button.append(content);
+        button.dataset.read = item.read ? "true" : "false";
         button.addEventListener("click", async () => {
           if (!item.read && item.nid && state.loggedInUser) {
             try {
               await writeJson("/api/v3/notifications/" + encodeURIComponent(item.nid) + "/read", "PUT", {});
               item.read = true;
+              button.dataset.read = "true";
               button.classList.remove("notification-unread");
             } catch (error) {
               showStatus("לא ניתן לסמן את ההתראה כנקראה: " + error.message, true);
@@ -1229,6 +1283,8 @@
         });
         list.append(button);
       });
+      filter.addEventListener("change", () => Array.from(list.children).forEach(card => { card.hidden = filter.value === "unread" ? card.dataset.read !== "false" : filter.value === "read" ? card.dataset.read !== "true" : false; }));
+      container.append(filter);
       if (!items.length) {
         const empty = document.createElement("div");
         empty.className = "empty-state";
@@ -1272,6 +1328,8 @@
   function renderChats(rooms) {
     const container = document.createElement("div");
     container.append(sectionHeading("צ׳אטים פרטיים", "השיחות מסונכרנות עם חשבון הפורום המקורי."));
+    const search = document.createElement("input");
+    search.type = "search"; search.className = "chat-room-search"; search.placeholder = "חיפוש בשיחות…"; search.setAttribute("aria-label", "חיפוש בשיחות");
     const list = document.createElement("div");
     list.className = "chat-room-list";
     if (!rooms.length) {
@@ -1297,6 +1355,8 @@
       button.addEventListener("click", () => openChatRoom(id));
       list.append(button);
     });
+    search.addEventListener("input", () => { const term = search.value.trim().toLocaleLowerCase(); Array.from(list.children).forEach(card => { card.hidden = !!term && !card.textContent.toLocaleLowerCase().includes(term); }); });
+    container.insertBefore(search, list);
     container.append(list);
     $("forum-content").replaceChildren(container);
   }
@@ -1320,6 +1380,7 @@
 
   async function openChatRoom(roomId) {
     if (!state.loggedInUser) { $("login-dialog").showModal(); return; }
+    pushForumHistory("/chat/" + encodeURIComponent(roomId));
     state.view = "chat-room";
     state.currentChatRoom = String(roomId);
     updateTabs();
@@ -1512,6 +1573,7 @@
         submit.disabled = true; submit.textContent = "שולח…";
         try {
           await writeJson("/api/v3/chats/" + encodeURIComponent(state.currentChatRoom), "POST", { message });
+          clearComposerDraft(input);
           await openChatRoom(state.currentChatRoom);
         } catch (error) {
           showStatus("לא ניתן לשלוח הודעה: " + error.message, true); submit.disabled = false; submit.textContent = "שליחה";
@@ -1776,6 +1838,7 @@
   }
 
   async function loadCategory(cid, slug, name, sort) {
+    pushForumHistory("/category/" + encodeURIComponent(cid) + "/" + encodeURIComponent(slug || ""));
     state.view = "category";
     const previous = state.currentCategory || {};
     state.currentCategory = {
@@ -2095,7 +2158,12 @@
       const body = document.createElement("div");
       body.className = "post-body";
       renderRichContent(body, post.content || post.rawContent || "");
-      card.append(postMeta, body);
+      const postTextLength = htmlToText(post.content || post.rawContent || "").length;
+      if (postTextLength > 1800) {
+        body.classList.add("post-body-collapsed");
+        const expandPost = makeButton("הצג את ההודעה המלאה", "secondary-button post-expand-button", () => { const collapsed = body.classList.toggle("post-body-collapsed"); expandPost.textContent = collapsed ? "הצג את ההודעה המלאה" : "צמצם הודעה"; });
+        card.append(postMeta, body, expandPost);
+      } else card.append(postMeta, body);
       const postActions = document.createElement("div");
       postActions.className = "post-actions";
       const quoteButton = makeButton("ציטוט", "secondary-button post-quote-button", () => {
@@ -2362,6 +2430,7 @@
         submit.textContent = "שולח…";
         try {
           await writeJson("/api/v3/topics/" + encodeURIComponent(topic.tid || fallback.tid), "POST", { content });
+          clearComposerDraft(textarea);
           showStatus("התגובה נשלחה בהצלחה.", false);
           await loadTopic(fallback);
         } catch (error) {
@@ -2384,8 +2453,11 @@
         const target = exact || last;
         if (target) {
           target.classList.add("post-new-target");
+          target.setAttribute("tabindex", "-1");
+          target.focus({ preventScroll: true });
           const top = target.getBoundingClientRect().top - content.getBoundingClientRect().top + content.scrollTop - 14;
           content.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+          setTimeout(() => target.classList.remove("post-new-target"), 4200);
         }
       });
     }
@@ -2426,6 +2498,8 @@
     if (parts[0] === "user" && parts[1]) return loadUserProfile(parts[1]);
     if ((parts[0] === "tag" || parts[0] === "tags") && parts[1]) return loadTagTopics(parts[1]);
     if (parts[0] === "popular") return loadPopular();
+    if (parts[0] === "unread") return loadUnread();
+    if (parts[0] === "search" && parts[1]) return searchForum(parts.slice(1).join(" "));
     if (parts[0] === "recent" || route === "/") return loadRecent();
     if (parts[0] === "users") return loadUsers();
     if (parts[0] === "groups") return loadGroups();
@@ -2472,6 +2546,9 @@
       openNotificationTarget(anchor.href);
     });
     $("settings-button").addEventListener("click", openSettings);
+    if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
+    if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
+    if ($("forward-button")) $("forward-button").addEventListener("click", () => history.forward());
     $("blocked-settings").addEventListener("click", openSettings);
     $("refresh-button").addEventListener("click", refreshCurrent);
     if ($("unread-tab")) $("unread-tab").addEventListener("click", loadUnread);
@@ -2509,6 +2586,14 @@
       event.preventDefault();
       if (state.view === "users") loadUsers($("search-input").value.trim());
       else searchForum($("search-input").value);
+    });
+    document.addEventListener("keydown", event => {
+      const typing = event.target && event.target.matches && event.target.matches("input,textarea,select,[contenteditable='true']");
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); $("search-input").focus(); $("search-input").select(); }
+      else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r" && !typing) { event.preventDefault(); refreshCurrent(); }
+      else if (event.altKey && event.key === "ArrowLeft") { event.preventDefault(); history.back(); }
+      else if (event.altKey && event.key === "ArrowRight") { event.preventDefault(); history.forward(); }
+      else if (event.key === "Escape" && !typing) document.querySelectorAll(".emoji-picker").forEach(node => node.remove());
     });
     $("settings-form").addEventListener("submit", async (event) => {
       if (event.submitter && event.submitter.value === "cancel") return;
@@ -2585,6 +2670,10 @@
     });
   }
 
+  window.addEventListener("popstate", restoreForumHistory);
+  try { state.themeMode = localStorage.getItem("otzaria-forum-theme") || "system"; } catch (_) {}
+  document.documentElement.dataset.forumTheme = state.themeMode;
+  if ($("theme-button")) $("theme-button").textContent = state.themeMode === "dark" ? "☾" : state.themeMode === "light" ? "☀" : "◐";
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { tick(); state.lastTick = null; }
     else state.lastTick = activeNow() ? Date.now() : null;
