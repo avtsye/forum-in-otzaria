@@ -1340,6 +1340,86 @@
       body.className = "chat-message-body";
       renderRichContent(body, message.content || message.message || "");
       item.append(meta, body);
+      const messageId = message.messageId || message.mid;
+      const messageActions = document.createElement("div");
+      messageActions.className = "chat-message-actions";
+      if (messageId && state.loggedInUser && !message.deleted) {
+        const replyMessageButton = makeButton("השב", "secondary-button chat-message-action", () => {
+          const composer = container.querySelector(".chat-compose-form textarea");
+          if (!composer) {
+            showStatus("עורך ההודעה עדיין אינו זמין.", true);
+            return;
+          }
+          const quoted = htmlToText(message.content || message.message || "").trim();
+          if (quoted) insertAtCursor(composer, (composer.value.trim() ? "\n\n" : "") + "> " + (userName(message.fromUser) || "משתמש") + ": " + quoted.split("\n").join("\n> ") + "\n\n");
+          composer.focus();
+        });
+        messageActions.append(replyMessageButton);
+        const isOwnMessage = message.isOwner === true || Number(message.fromuid) === Number(state.loggedInUser.uid);
+        if (isOwnMessage) {
+          const editMessageButton = makeButton("עריכה", "secondary-button chat-message-action", async () => {
+            if (item.querySelector(".chat-message-edit-form")) return;
+            editMessageButton.disabled = true;
+            try {
+              const raw = writeResponse(await requestJson("/api/v3/chats/" + encodeURIComponent(state.currentChatRoom) + "/messages/" + encodeURIComponent(messageId) + "/raw")) || {};
+              const form = document.createElement("form");
+              form.className = "chat-message-edit-form";
+              const editor = document.createElement("textarea");
+              editor.rows = 3;
+              editor.maxLength = 2000;
+              editor.required = true;
+              editor.value = String(raw.content || "");
+              const actions = document.createElement("div");
+              actions.className = "post-edit-actions";
+              const save = document.createElement("button");
+              save.type = "submit";
+              save.className = "primary-button";
+              save.textContent = "שמירת שינויים";
+              const cancel = makeButton("ביטול", "secondary-button", () => {
+                form.remove();
+                body.hidden = false;
+                messageActions.hidden = false;
+              });
+              actions.append(save, cancel);
+              form.append(editor, actions);
+              body.hidden = true;
+              messageActions.hidden = true;
+              item.append(form);
+              editor.focus();
+              form.addEventListener("submit", async event => {
+                event.preventDefault();
+                const content = editor.value.trim();
+                if (!content) return;
+                save.disabled = true;
+                try {
+                  await writeJson("/api/v3/chats/" + encodeURIComponent(state.currentChatRoom) + "/messages/" + encodeURIComponent(messageId), "PUT", { message: content });
+                  await openChatRoom(state.currentChatRoom);
+                } catch (error) {
+                  save.disabled = false;
+                  showStatus("לא ניתן לערוך את הודעת הצ׳אט: " + error.message, true);
+                }
+              });
+            } catch (error) {
+              showStatus("לא ניתן לפתוח את עורך ההודעה: " + error.message, true);
+            } finally {
+              editMessageButton.disabled = false;
+            }
+          });
+          const deleteMessageButton = makeButton("מחיקה", "secondary-button chat-message-action", async () => {
+            if (!window.confirm("למחוק את הודעת הצ׳אט הזאת?")) return;
+            deleteMessageButton.disabled = true;
+            try {
+              await writeJson("/api/v3/chats/" + encodeURIComponent(state.currentChatRoom) + "/messages/" + encodeURIComponent(messageId) + "/state", "DELETE", {});
+              await openChatRoom(state.currentChatRoom);
+            } catch (error) {
+              deleteMessageButton.disabled = false;
+              showStatus("לא ניתן למחוק את הודעת הצ׳אט: " + error.message, true);
+            }
+          });
+          messageActions.append(editMessageButton, deleteMessageButton);
+        }
+      }
+      if (messageActions.childElementCount) item.append(messageActions);
       list.append(item);
     });
     if (!messages.length) {
@@ -1682,6 +1762,58 @@
       const postUid = Number(post.uid || post.user && post.user.uid || 0);
       const currentUid = Number(state.loggedInUser && state.loggedInUser.uid || 0);
       const privileges = topic.privileges || {};
+      const replyCount = Number(post.replies && post.replies.count || post.replies || 0);
+      if (pid && replyCount > 0) {
+        const repliesButton = makeButton("הצג " + replyCount.toLocaleString("he-IL") + " תגובות", "secondary-button post-action-button", async () => {
+          let repliesContainer = card.querySelector(".post-inline-replies");
+          if (repliesContainer) {
+            repliesContainer.hidden = !repliesContainer.hidden;
+            repliesButton.textContent = repliesContainer.hidden ? "הצג " + replyCount.toLocaleString("he-IL") + " תגובות" : "הסתר תגובות";
+            return;
+          }
+          repliesButton.disabled = true;
+          repliesButton.textContent = "טוען תגובות…";
+          try {
+            const raw = await requestJson("/api/v3/posts/" + encodeURIComponent(pid) + "/replies");
+            const payload = writeResponse(raw) || {};
+            const replies = Array.isArray(payload.replies) ? payload.replies : [];
+            repliesContainer = document.createElement("div");
+            repliesContainer.className = "post-inline-replies";
+            replies.forEach(reply => {
+              const replyCard = document.createElement("article");
+              replyCard.className = "post-inline-reply";
+              const replyMeta = document.createElement("div");
+              replyMeta.className = "post-inline-reply-meta";
+              replyMeta.append(createAvatar(reply.user, "small"));
+              const replyAuthor = document.createElement("strong");
+              replyAuthor.textContent = userName(reply.user) || "משתמש";
+              const replyDate = document.createElement("time");
+              const timestamp = Number(reply.timestamp);
+              replyDate.textContent = timestamp > 0 ? new Date(timestamp).toLocaleString("he-IL") : "";
+              replyMeta.append(replyAuthor, replyDate);
+              const replyBody = document.createElement("div");
+              replyBody.className = "post-body";
+              renderRichContent(replyBody, reply.content || reply.sourceContent || "");
+              replyCard.append(replyMeta, replyBody);
+              repliesContainer.append(replyCard);
+            });
+            if (!replies.length) {
+              const emptyReplies = document.createElement("p");
+              emptyReplies.className = "empty-state";
+              emptyReplies.textContent = "לא נמצאו תגובות ישירות להודעה הזאת.";
+              repliesContainer.append(emptyReplies);
+            }
+            card.append(repliesContainer);
+            repliesButton.textContent = "הסתר תגובות";
+          } catch (error) {
+            repliesButton.textContent = "נסה לטעון תגובות שוב";
+            showStatus("לא ניתן לטעון תגובות להודעה: " + error.message, true);
+          } finally {
+            repliesButton.disabled = false;
+          }
+        });
+        postActions.append(repliesButton);
+      }
       if (state.loggedInUser && pid) {
         if (post.bookmarked !== undefined) {
           const bookmarkButton = makeButton(post.bookmarked ? "הסר סימנייה" : "שמור סימנייה", "secondary-button post-action-button", async () => {
