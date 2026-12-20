@@ -1567,6 +1567,36 @@
     }
     header.append(heading, meta);
     container.append(header);
+    const topicControls = document.createElement("div");
+    topicControls.className = "topic-controls";
+    if (state.loggedInUser) {
+      const tid = topic.tid || fallback.tid;
+      const followButton = makeButton(topic.isFollowing ? "הפסק מעקב" : "עקוב אחר הדיון", "secondary-button", async () => {
+        followButton.disabled = true;
+        try {
+          await writeJson("/api/v3/topics/" + encodeURIComponent(tid) + "/follow", topic.isFollowing ? "DELETE" : "PUT", {});
+          showStatus(topic.isFollowing ? "המעקב אחר הדיון הופסק." : "התחלת לעקוב אחר הדיון.", false);
+          await loadTopic(fallback);
+        } catch (error) {
+          followButton.disabled = false;
+          showStatus("לא ניתן לעדכן את המעקב: " + error.message, true);
+        }
+      });
+      const unreadButton = makeButton("סמן כלא נקרא", "secondary-button", async () => {
+        unreadButton.disabled = true;
+        try {
+          await writeJson("/api/v3/topics/" + encodeURIComponent(tid) + "/read", "DELETE", {});
+          showStatus("הדיון סומן כלא נקרא.", false);
+          await refreshUnreadCount();
+          if (state.returnView === "unread") loadUnread();
+        } catch (error) {
+          unreadButton.disabled = false;
+          showStatus("לא ניתן לסמן את הדיון כלא נקרא: " + error.message, true);
+        }
+      });
+      topicControls.append(followButton, unreadButton);
+    }
+    if (topicControls.childElementCount) container.append(topicControls);
     const posts = Array.isArray(topic.posts) ? topic.posts : Array.isArray(data.posts) ? data.posts : [];
     const list = document.createElement("div");
     list.className = "post-list";
@@ -1615,6 +1645,143 @@
         textarea.focus();
       });
       postActions.append(quoteButton);
+      const pid = post.pid;
+      const postUid = Number(post.uid || post.user && post.user.uid || 0);
+      const currentUid = Number(state.loggedInUser && state.loggedInUser.uid || 0);
+      const privileges = topic.privileges || {};
+      if (state.loggedInUser && pid) {
+        if (post.bookmarked !== undefined) {
+          const bookmarkButton = makeButton(post.bookmarked ? "הסר סימנייה" : "שמור סימנייה", "secondary-button post-action-button", async () => {
+            bookmarkButton.disabled = true;
+            try {
+              await writeJson("/api/v3/posts/" + encodeURIComponent(pid) + "/bookmark", post.bookmarked ? "DELETE" : "PUT", {});
+              showStatus(post.bookmarked ? "הסימנייה הוסרה." : "ההודעה נשמרה בסימניות.", false);
+              await loadTopic(fallback);
+            } catch (error) {
+              bookmarkButton.disabled = false;
+              showStatus("לא ניתן לעדכן סימנייה: " + error.message, true);
+            }
+          });
+          postActions.append(bookmarkButton);
+        }
+        if (privileges["posts:upvote"] && !post.deleted) {
+          const upvoteButton = makeButton(post.upvoted ? "בטל הצבעה" : "הצבע בעד", "secondary-button post-action-button" + (post.upvoted ? " post-action-active" : ""), async () => {
+            upvoteButton.disabled = true;
+            try {
+              await writeJson("/api/v3/posts/" + encodeURIComponent(pid) + "/vote", "PUT", { delta: post.upvoted ? 0 : 1 });
+              await loadTopic(fallback);
+            } catch (error) {
+              upvoteButton.disabled = false;
+              showStatus("לא ניתן לעדכן את ההצבעה: " + error.message, true);
+            }
+          });
+          postActions.append(upvoteButton);
+        }
+        if (privileges["posts:downvote"] && !post.deleted) {
+          const downvoteButton = makeButton(post.downvoted ? "בטל הצבעה שלילית" : "הצבע נגד", "secondary-button post-action-button" + (post.downvoted ? " post-action-active" : ""), async () => {
+            downvoteButton.disabled = true;
+            try {
+              await writeJson("/api/v3/posts/" + encodeURIComponent(pid) + "/vote", "PUT", { delta: post.downvoted ? 0 : -1 });
+              await loadTopic(fallback);
+            } catch (error) {
+              downvoteButton.disabled = false;
+              showStatus("לא ניתן לעדכן את ההצבעה: " + error.message, true);
+            }
+          });
+          postActions.append(downvoteButton);
+        }
+        if ((postUid === currentUid || privileges["posts:edit"]) && !post.deleted) {
+          const editButton = makeButton("עריכה", "secondary-button post-action-button", () => {
+            if (card.querySelector(".post-edit-form")) return;
+            const editForm = document.createElement("form");
+            editForm.className = "post-edit-form";
+            const editor = document.createElement("textarea");
+            editor.rows = 5;
+            editor.maxLength = 20000;
+            editor.required = true;
+            editor.value = String(post.sourceContent || post.rawContent || htmlToText(post.content || ""));
+            const editActions = document.createElement("div");
+            editActions.className = "post-edit-actions";
+            const save = document.createElement("button");
+            save.type = "submit";
+            save.className = "primary-button";
+            save.textContent = "שמירת שינויים";
+            const cancel = makeButton("ביטול", "secondary-button", () => editForm.remove());
+            editActions.append(save, cancel);
+            editForm.append(editor, editActions);
+            body.hidden = true;
+            postActions.hidden = true;
+            card.append(editForm);
+            editor.focus();
+            editForm.addEventListener("submit", async (event) => {
+              event.preventDefault();
+              const content = editor.value.trim();
+              if (!content) return;
+              save.disabled = true;
+              save.textContent = "שומר…";
+              try {
+                await writeJson("/api/v3/posts/" + encodeURIComponent(pid), "PUT", { content });
+                showStatus("ההודעה עודכנה.", false);
+                await loadTopic(fallback);
+              } catch (error) {
+                save.disabled = false;
+                save.textContent = "שמירת שינויים";
+                showStatus("לא ניתן לערוך את ההודעה: " + error.message, true);
+              }
+            });
+          });
+          postActions.append(editButton);
+        }
+        if ((postUid === currentUid || privileges["posts:delete"]) && !post.deleted) {
+          const deleteButton = makeButton("מחיקה", "secondary-button post-action-button", async () => {
+            if (!window.confirm("למחוק את ההודעה הזאת?")) return;
+            deleteButton.disabled = true;
+            try {
+              await writeJson("/api/v3/posts/" + encodeURIComponent(pid) + "/state", "DELETE", {});
+              showStatus("ההודעה נמחקה.", false);
+              await loadTopic(fallback);
+            } catch (error) {
+              deleteButton.disabled = false;
+              showStatus("לא ניתן למחוק את ההודעה: " + error.message, true);
+            }
+          });
+          postActions.append(deleteButton);
+        }
+        const reportButton = makeButton("דיווח", "secondary-button post-action-button", () => {
+          if (card.querySelector(".post-report-form")) return;
+          const reportForm = document.createElement("form");
+          reportForm.className = "post-report-form";
+          const reason = document.createElement("textarea");
+          reason.rows = 2;
+          reason.maxLength = 1000;
+          reason.required = true;
+          reason.placeholder = "תיאור קצר של סיבת הדיווח";
+          const reportActions = document.createElement("div");
+          reportActions.className = "post-edit-actions";
+          const send = document.createElement("button");
+          send.type = "submit";
+          send.className = "secondary-button";
+          send.textContent = "שליחת דיווח";
+          const cancel = makeButton("ביטול", "secondary-button", () => reportForm.remove());
+          reportActions.append(send, cancel);
+          reportForm.append(reason, reportActions);
+          card.append(reportForm);
+          reason.focus();
+          reportForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            send.disabled = true;
+            try {
+              await writeJson("/api/v3/flags", "POST", { type: "post", id: Number(pid), reason: reason.value.trim() });
+              showStatus("הדיווח נשלח למנהלי הפורום.", false);
+              reportForm.remove();
+            } catch (error) {
+              send.disabled = false;
+              showStatus("לא ניתן לשלוח את הדיווח: " + error.message, true);
+            }
+          });
+        });
+        postActions.append(reportButton);
+      }
       card.append(postActions);
       list.append(card);
     });
