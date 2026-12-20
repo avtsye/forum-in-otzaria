@@ -11,6 +11,7 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand">
+        <button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button" title="כיווץ סרגלי הצד" aria-label="כיווץ סרגלי הצד" aria-expanded="true">☰</button>
         <span class="brand-mark" aria-hidden="true">א</span>
         <div><strong>פורום אוצריא</strong><small id="connection-label">מתחבר לפורום המקורי…</small></div>
       </div>
@@ -26,7 +27,17 @@
       </div>
     </header>
 
-    <main class="forum-stage">
+    <div class="forum-layout" id="forum-layout">
+      <aside class="forum-sidebar forum-sidebar-right" aria-label="ניווט ראשי">
+        <div class="sidebar-heading">ניווט בפורום</div>
+        <button type="button" data-forum-view="categories" class="sidebar-nav-item">דף הבית</button>
+        <button type="button" data-forum-view="unread" class="sidebar-nav-item">לא נקראו</button>
+        <button type="button" data-forum-view="recent" class="sidebar-nav-item">פוסטים אחרונים</button>
+        <button type="button" data-forum-view="popular" class="sidebar-nav-item">פופולרי</button>
+        <button type="button" data-forum-view="tags" class="sidebar-nav-item">תגיות</button>
+        <button type="button" data-forum-view="guides" class="sidebar-nav-item">מדריכים</button>
+      </aside>
+      <main class="forum-stage">
       <section class="forum-toolbar" aria-label="ניווט בפורום">
         <div class="view-tabs">
           <button class="tab-button active" id="categories-tab" type="button">דף הבית</button>
@@ -59,7 +70,16 @@
           <button class="primary-button" id="blocked-settings" type="button">שינוי מכסת הזמן</button>
         </div>
       </section>
-    </main>
+      </main>
+      <aside class="forum-sidebar forum-sidebar-left" aria-label="קהילה וחשבון">
+        <div class="sidebar-heading">קהילה וחשבון</div>
+        <button type="button" data-forum-view="users" class="sidebar-nav-item">משתמשים</button>
+        <button type="button" data-forum-view="groups" class="sidebar-nav-item">קבוצות</button>
+        <button type="button" data-forum-view="notifications" class="sidebar-nav-item">התראות</button>
+        <button type="button" data-forum-view="chats" class="sidebar-nav-item">צ׳אטים</button>
+        <button type="button" data-forum-view="account" class="sidebar-nav-item">החשבון שלי</button>
+      </aside>
+    </div>
 
     <footer class="usage-bar">
       <div class="usage-label"><span>זמן שימוש היום</span><strong id="time-used">0 דקות</strong></div>
