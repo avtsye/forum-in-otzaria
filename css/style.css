@@ -456,3 +456,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
   .forum-content{padding:10px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+.chat-message-read-state{display:block;color:var(--muted);font-size:var(--text-meta,11px);margin:2px 4px 0}
+.chat-room-card[hidden],.chat-message[hidden],.notification-card[hidden]{display:none!important}
