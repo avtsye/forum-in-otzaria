@@ -1609,65 +1609,105 @@
 
   function renderCategories(categories) {
     const container = document.createElement("div");
-    container.append(sectionHeading("קטגוריות", "בחירת קטגוריה תפתח את הדיונים שבה."));
+    container.append(sectionHeading("קטגוריות", "חיפוש וסינון בקטגוריות הפורום."));
+    const controls = document.createElement("div");
+    controls.className = "categories-filter-toolbar";
+    const search = document.createElement("input");
+    search.type = "search";
+    search.className = "categories-filter-search";
+    search.placeholder = "חיפוש קטגוריה או תיאור…";
+    search.setAttribute("aria-label", "חיפוש קטגוריות");
+    const filter = document.createElement("select");
+    filter.className = "categories-filter-select";
+    filter.setAttribute("aria-label", "סינון קטגוריות");
+    [["all", "כל הקטגוריות"], ["unread", "עם דיונים שלא נקראו"], ["watched", "במעקב"], ["ignored", "בהתעלמות"]].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      if ((value === "watched" || value === "ignored") && !state.loggedInUser) option.disabled = true;
+      filter.append(option);
+    });
+    controls.append(search, filter);
+    container.append(controls);
+    const summary = document.createElement("div");
+    summary.className = "categories-filter-summary";
+    summary.setAttribute("aria-live", "polite");
+    container.append(summary);
     const list = document.createElement("div");
     list.className = "category-list";
-    const addCategory = (category, depth = 0) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "category-card";
-      button.style.marginInlineStart = Math.min(depth, 3) * 12 + "px";
-      const name = document.createElement("span");
-      name.className = "category-name";
-      name.textContent = safeText(category.name || category.label || "קטגוריה");
-      const description = document.createElement("span");
-      description.className = "category-description";
-      description.textContent = htmlToText(category.description || "");
-      button.append(name);
-      if (description.textContent) button.append(description);
-      const stats = document.createElement("span");
-      stats.className = "category-stats";
-      const topicCount = Number(category.topic_count ?? category.topicCount ?? 0);
-      const postCount = Number(category.post_count ?? category.postCount ?? 0);
-      if (topicCount || postCount) {
-        stats.textContent = [topicCount ? topicCount + " נושאים" : "", postCount ? postCount + " הודעות" : ""].filter(Boolean).join(" · ");
-        button.append(stats);
-      }
-      const teaser = category.teaser || category.lastpost || category.lastPost;
-      if (teaser) {
-        const latest = document.createElement("span");
-        latest.className = "category-latest";
-        const latestUser = teaser.user && (teaser.user.displayname || teaser.user.username);
-        latest.textContent = [teaser.title || teaser.content || teaser.topic_title || "", latestUser ? "מאת " + latestUser : ""].filter(Boolean).join(" · ").replace(/\\s+/g, " ").slice(0, 180);
-        if (latest.textContent) button.append(latest);
-      }
-      const children = Array.isArray(category.children) ? category.children : [];
-      if (children.length) {
-        const childNames = document.createElement("span");
-        childNames.className = "category-children";
-        children.slice(0, 8).forEach((child) => {
-          const chip = document.createElement("span");
-          chip.className = "category-child";
-          chip.textContent = safeText(child.name);
-          childNames.append(chip);
-        });
-        button.append(childNames);
-      }
-      const cid = category.cid || category.category_id || category.id;
-      button.addEventListener("click", () => {
-        if (cid) loadCategory(cid, category.slug || topicSlug(category), category.name || "");
-      });
-      list.append(button);
-      children.forEach((child) => addCategory(child, depth + 1));
-    };
-    categories.forEach((category) => addCategory(category));
-    if (!categories.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.textContent = "השרת לא החזיר קטגוריות להצגה.";
-      list.append(empty);
-    }
     container.append(list);
+    const flatten = (items, depth = 0, output = []) => {
+      (Array.isArray(items) ? items : []).forEach(category => {
+        output.push({ category, depth });
+        flatten(category.children, depth + 1, output);
+      });
+      return output;
+    };
+    const all = flatten(categories);
+    const draw = () => {
+      const term = search.value.trim().toLocaleLowerCase();
+      const mode = filter.value;
+      list.replaceChildren();
+      let shown = 0;
+      all.forEach(({ category, depth }) => {
+        const nameText = safeText(category.name || category.label || "קטגוריה");
+        const descriptionText = htmlToText(category.description || "");
+        if (term && !(nameText + " " + descriptionText).toLocaleLowerCase().includes(term)) return;
+        if (mode === "unread" && category.unread !== true) return;
+        if (mode === "watched" && category.isWatched !== true) return;
+        if (mode === "ignored" && category.isIgnored !== true) return;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "category-card";
+        button.style.marginInlineStart = Math.min(depth, 3) * 12 + "px";
+        const name = document.createElement("span");
+        name.className = "category-name";
+        name.textContent = nameText;
+        button.append(name);
+        if (descriptionText) {
+          const description = document.createElement("span");
+          description.className = "category-description";
+          description.textContent = descriptionText;
+          button.append(description);
+        }
+        const stats = document.createElement("span");
+        stats.className = "category-stats";
+        const topicCount = Number(category.topic_count ?? category.topicCount ?? 0);
+        const postCount = Number(category.post_count ?? category.postCount ?? 0);
+        const parts = [];
+        if (topicCount) parts.push(topicCount.toLocaleString("he-IL") + " נושאים");
+        if (postCount) parts.push(postCount.toLocaleString("he-IL") + " הודעות");
+        if (category.unread === true) parts.push("יש דיונים שלא נקראו");
+        if (category.isWatched === true) parts.push("במעקב");
+        if (category.isIgnored === true) parts.push("בהתעלמות");
+        stats.textContent = parts.join(" · ");
+        if (parts.length) button.append(stats);
+        const teaser = category.teaser || category.lastpost || category.lastPost;
+        if (teaser) {
+          const latest = document.createElement("span");
+          latest.className = "category-latest";
+          const latestUser = teaser.user && (teaser.user.displayname || teaser.user.username);
+          latest.textContent = [teaser.title || teaser.content || teaser.topic_title || "", latestUser ? "מאת " + latestUser : ""].filter(Boolean).join(" · ").replace(/\\s+/g, " ").slice(0, 180);
+          if (latest.textContent) button.append(latest);
+        }
+        const cid = category.cid || category.category_id || category.id;
+        button.addEventListener("click", () => {
+          if (cid) loadCategory(cid, category.slug || topicSlug(category), nameText);
+        });
+        list.append(button);
+        shown += 1;
+      });
+      summary.textContent = "מוצגות " + shown.toLocaleString("he-IL") + " מתוך " + all.length.toLocaleString("he-IL") + " קטגוריות";
+      if (!shown) {
+        const empty = document.createElement("div");
+        empty.className = "empty-state";
+        empty.textContent = "לא נמצאו קטגוריות התואמות לסינון.";
+        list.append(empty);
+      }
+    };
+    search.addEventListener("input", draw);
+    filter.addEventListener("change", draw);
+    draw();
     $("forum-content").replaceChildren(container);
   }
 
