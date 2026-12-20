@@ -1735,6 +1735,7 @@
       const total = Number(category.meta && (category.meta.topic_count ?? category.meta.topicCount ?? category.meta.totalTopicCount));
       category.hasMore = category.nextStart !== null &&
         (!Number.isFinite(total) || category.nextStart < total) && incoming.length > 0;
+      category.loadingMore = false;
       renderTopics(category.topics, category.name);
     } catch (error) {
       category.loadingMore = false;
