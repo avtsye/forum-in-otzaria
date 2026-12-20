@@ -346,3 +346,14 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .post-body s,.post-body del{text-decoration:line-through}
 .post-body pre{white-space:pre;overflow:auto;padding:var(--space-md,16px)}
 .post-body pre code{padding:0;background:transparent}
+
+
+/* Live composer preview */
+.composer-preview{padding:var(--space-md,12px);border:1px solid var(--color-outline-variant);border-radius:var(--radius-md,var(--radius));background:var(--color-surface);min-width:0}
+.composer-preview[hidden]{display:none}
+.composer-preview::before{content:"תצוגה מקדימה";display:block;margin-bottom:var(--space-sm,8px);color:var(--color-on-surface-variant);font-size:var(--text-meta,12px);font-weight:700}
+.composer-preview-empty{margin:0;color:var(--color-on-surface-variant)}
+.composer-preview img{max-width:100%;height:auto}
+.composer-preview pre{white-space:pre;overflow:auto}
+.composer-preview table{display:block;max-width:100%;overflow-x:auto;border-collapse:collapse}
+.composer-preview th,.composer-preview td{padding:var(--space-sm,8px);border:1px solid var(--color-outline-variant)}
