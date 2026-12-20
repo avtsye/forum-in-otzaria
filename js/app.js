@@ -1038,7 +1038,7 @@
   }
 
   function ensureSearchDialog(){let d=$("forum-search-dialog");if(d)return d;d=document.createElement("dialog");d.id="forum-search-dialog";d.className="forum-search-dialog";d.innerHTML='<form id="forum-search-form" class="forum-search-dialog-form"><div class="forum-search-title"><strong>חיפוש בפורום</strong><button type="button" class="icon-button" data-close>×</button></div><label for="search-input">מה ברצונך לחפש?</label><input id="search-input" type="search" placeholder="הקלד מילות חיפוש…" required><label for="search-scope-dialog">תחום החיפוש</label><select id="search-scope-dialog"><option value="forum">בדיונים ובהודעות</option><option value="users">במשתמשי הפורום</option></select><div class="forum-search-options"><label>חפש בתוך</label><select id="search-in-dialog"><option value="titlesposts">כותרות ותוכן</option><option value="titles">כותרות בלבד</option><option value="posts">תוכן הודעות בלבד</option><option value="bookmarks">סימניות</option></select><label>מיין לפי</label><select id="search-sort-dialog"><option value="relevance">רלוונטיות</option><option value="timestamp">תאריך</option><option value="votes">הצבעות</option><option value="topic.postcount">מספר תגובות</option><option value="topic.viewcount">מספר צפיות</option></select></div><div class="forum-search-actions"><button type="button" class="secondary-button" data-close>ביטול</button><button type="submit" class="primary-button"><i class="fa fa-search"></i> חיפוש</button></div></form>';d.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>d.close()));d.addEventListener("click",e=>{if(e.target===d)d.close();});d.querySelector("form").addEventListener("submit",e=>{e.preventDefault();const q=$("search-input").value.trim();if(!q)return;const scope=$("search-scope-dialog").value;state.searchIn=$("search-in-dialog").value;state.searchSort=$("search-sort-dialog").value;d.close();if(scope==="users")loadUsers(q,state.currentUserSection||"joindate");else searchForum(q);});document.body.append(d);return d;}
-  function openSearchDialog(){const d=ensureSearchDialog();d.showModal();$("search-input").focus();}
+  function openSearchDialog(){const d=ensureSearchDialog();if(!d.open)d.showModal();$("search-input").focus();}
 
   async function searchForum(term, options = {}) {
     const query = term.trim();
@@ -1071,7 +1071,7 @@
   function normalizeUsers(data) {
     if (Array.isArray(data)) return data;
     if (!data || typeof data !== "object") return [];
-    return data.users || data.results || data.data || [];
+    return data.users || data.results || data.followers || data.following || data.data || [];
   }
 
   async function loadUsers(term = "", section = state.currentUserSection || "joindate") {
