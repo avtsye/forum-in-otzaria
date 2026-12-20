@@ -68,9 +68,32 @@
       }
       return response && Object.prototype.hasOwnProperty.call(response, "data") ? response.data : response;
     } catch (error) {
-      console.warn("[פורום אוצריא] " + method, error);
+      // Never log payloads: storage calls may contain session credentials.
+      console.warn("[פורום אוצריא] " + method + " נכשל:", error && error.message ? error.message : "שגיאה לא מזוהה");
       throw error;
     }
+  }
+
+  function normalizeSavedSession(value) {
+    let candidate = value;
+    // Some bridge versions wrap the stored value; the current SDK returns it raw.
+    for (let depth = 0; depth < 3 && candidate && typeof candidate === "object"; depth++) {
+      if (Array.isArray(candidate.cookies)) break;
+      if (candidate.value !== undefined) candidate = candidate.value;
+      else if (candidate.session !== undefined) candidate = candidate.session;
+      else if (candidate.data !== undefined) candidate = candidate.data;
+      else break;
+    }
+    if (typeof candidate === "string") {
+      try { candidate = JSON.parse(candidate); } catch (_) { return null; }
+    }
+    if (!candidate || typeof candidate !== "object" || !Array.isArray(candidate.cookies)) return null;
+    const cookies = candidate.cookies.filter(pair =>
+      Array.isArray(pair) && pair.length === 2 &&
+      typeof pair[0] === "string" && pair[0].length > 0 &&
+      typeof pair[1] === "string"
+    );
+    return cookies.length ? { ...candidate, cookies } : null;
   }
 
   async function persist() {
@@ -276,7 +299,9 @@
       if (chunk.type === "response") {
         response = chunk;
         const cookiesChanged = captureCookies(chunk.headers);
-        if (cookiesChanged && state.loggedInUser) await saveSession();
+        // Save as soon as the server issues/rotates a cookie, including during
+        // the login request before /api/self has populated loggedInUser.
+        if (cookiesChanged && state.sessionCookies.size) await saveSession();
       } else if (chunk.type === "data") {
         text += chunk.body || "";
         if (text.length > 2500000) throw new Error("תגובת הפורום גדולה מדי להצגה.");
@@ -369,22 +394,28 @@
   let sessionSaveQueue = Promise.resolve();
   async function saveSession() {
     if (!hostAvailable() || !state.sessionCookies.size) return false;
-    const session = { version: 2, cookies: Array.from(state.sessionCookies.entries()), savedAt: Date.now() };
     sessionSaveQueue = sessionSaveQueue.catch(() => {}).then(async () => {
+      // Take the snapshot only when this queued write actually runs. Taking it
+      // before enqueueing allowed an older concurrent request to overwrite a
+      // newer rotated session cookie (an intermittent persistence failure).
+      const session = {
+        version: 3,
+        cookies: Array.from(state.sessionCookies.entries()),
+        savedAt: Date.now()
+      };
+      if (!session.cookies.length) return false;
       await hostCall("storage.set", { key: SESSION_STORAGE_KEY, value: session });
-      const verified = await hostCall("storage.get", { key: SESSION_STORAGE_KEY });
-      if (!verified || !Array.isArray(verified.cookies) || !verified.cookies.length) {
-        throw new Error("אוצריא לא אישרה שהאסימון נשמר באחסון.");
-      }
-      const savedNames = new Set(verified.cookies.map(pair => Array.isArray(pair) ? pair[0] : ""));
-      if (!session.cookies.every(pair => savedNames.has(pair[0]))) {
-        throw new Error("האחסון החזיר נתוני התחברות חלקיים.");
+      const verified = normalizeSavedSession(await hostCall("storage.get", { key: SESSION_STORAGE_KEY }));
+      if (!verified) throw new Error("אוצריא לא החזירה אסימון התחברות תקין לאחר השמירה.");
+      const savedCookies = new Map(verified.cookies);
+      if (!session.cookies.every(([name, value]) => savedCookies.get(name) === value)) {
+        throw new Error("האחסון החזיר אסימון ישן או חלקי; השמירה לא אומתה.");
       }
       return true;
     });
     try { return await sessionSaveQueue; }
     catch (error) {
-      showStatus("ההתחברות פעילה כרגע, אך שמירתה להמשך נכשלה. נסה שוב בעוד רגע. פרטים: " + error.message, true);
+      showStatus("ההתחברות פעילה כרגע, אך שמירתה להמשך נכשלה. פרטי התקלה: " + error.message, true);
       return false;
     }
   }
@@ -411,14 +442,12 @@
       showStatus("לא ניתן כרגע לקרוא את ההתחברות השמורה. פרטי ההתחברות לא נמחקו; אפשר לנסות לרענן. " + error.message, true);
       return;
     }
-    if (!saved || !Array.isArray(saved.cookies) || !saved.cookies.length) {
+    const storedSession = normalizeSavedSession(saved);
+    if (!storedSession) {
       updateAccountButton();
       return;
     }
-    state.sessionCookies = new Map(saved.cookies.filter(pair =>
-      Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string" && typeof pair[1] === "string"
-    ));
-    if (!state.sessionCookies.size) { await clearSavedSession(); return; }
+    state.sessionCookies = new Map(storedSession.cookies);
     try {
       const me = await requestJson("/api/self");
       const user = me.user || me;
