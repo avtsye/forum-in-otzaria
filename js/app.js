@@ -202,6 +202,20 @@
     return value === null || value === undefined ? "" : String(value);
   }
 
+  function formatForumDate(value, isoValue) {
+    let date = isoValue ? new Date(isoValue) : null;
+    if (!date || !Number.isFinite(date.getTime())) {
+      const numeric = Number(value);
+      if (!Number.isFinite(numeric) || numeric <= 0) return "";
+      date = new Date(numeric < 1000000000000 ? numeric * 1000 : numeric);
+    }
+    if (!Number.isFinite(date.getTime())) return "";
+    return new Intl.DateTimeFormat("he-IL", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit"
+    }).format(date);
+  }
+
   function htmlToText(value) {
     const source = safeText(value);
     if (!source) return "";
@@ -792,12 +806,13 @@
     state.returnView = state.view === "topic" ? state.returnView : state.view;
     // NodeBB's unread topic object exposes bookmark as the next post index.
     // topic.index is only the topic's position in the unread list; teaser.index is the latest teaser.
-    const unreadIndex = Number(topic.bookmark || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || 0);
+    // NodeBB resolves the next unread post on the server; bookmark is not a post index here.
+    const targetIndex = state.view === "unread" || topic.unread === true ? "unread" : 0;
     state.currentTopic = {
       tid: String(tid),
       slug: topicSlug(topic),
       title: safeText(topic.titleRaw || topic.title || topic.name),
-      targetIndex: Number.isFinite(unreadIndex) && unreadIndex > 0 ? unreadIndex : 0
+      targetIndex
     };
     loadTopic(state.currentTopic);
   }
@@ -933,20 +948,21 @@
   }
 
   async function loadTopic(topic) {
-    pushForumHistory("/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug || "") + "/" + Math.max(1, Number(topic.targetIndex || 1)));
+    const postPath = topic.targetIndex === "unread" ? "unread" : Math.max(1, Number(topic.targetIndex || 1));
+    pushForumHistory("/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug || "") + "/" + postPath);
     state.view = "topic";
     updateTabs();
     showStatus("");
     setLoading("טוען את הדיון…");
     const request = ++state.requestId;
     try {
-      const requestedIndex = Number(topic.targetIndex || 0);
+      const requestedIndex = topic.targetIndex === "unread" ? "unread" : Math.max(1, Number(topic.targetIndex || 1));
       const sortQuery = topic.sort ? "?sort=" + encodeURIComponent(topic.sort) : "";
-      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/" + (requestedIndex > 1 ? requestedIndex : 1) + sortQuery);
+      const data = await requestJson("/api/topic/" + encodeURIComponent(topic.tid) + "/" + encodeURIComponent(topic.slug) + "/" + requestedIndex + sortQuery);
       if (request !== state.requestId) return;
       renderTopic(data, topic);
       $("connection-label").textContent = "דיון מהפורום המקורי";
-      if (state.loggedInUser) await markTopicRead(topic.tid);
+      // NodeBB's topic endpoint updates read state itself; avoid a second unconditional PUT.
     } catch (error) {
       if (request !== state.requestId) return;
       showStatus(error.message, true);
@@ -1855,7 +1871,10 @@
       const replies = topic.postcount !== undefined ? Math.max(0, Number(topic.postcount) - 1) + " תגובות" : "";
       const views = topic.viewcount !== undefined ? Number(topic.viewcount).toLocaleString("he-IL") + " צפיות" : "";
       const votes = topic.votes !== undefined ? Number(topic.votes).toLocaleString("he-IL") + " הצבעות" : "";
-      [category, replies, views, votes].filter(Boolean).forEach((value) => {
+      const latestPost = topic.teaser || topic.lastpost || topic.lastPost || {};
+      const latestDate = formatForumDate(latestPost.timestamp, latestPost.timestampISO) ||
+        formatForumDate(topic.lastposttime, topic.lastposttimeISO);
+      [category, replies, views, votes, latestDate].filter(Boolean).forEach((value) => {
         const item = document.createElement("span");
         item.textContent = safeText(value);
         meta.append(item);
@@ -2314,6 +2333,16 @@
       const index = document.createElement("span");
       index.textContent = post.index ? "תגובה " + post.index : "הודעה ראשונה";
       authorInfo.append(author, index);
+      const postDateText = formatForumDate(post.timestamp, post.timestampISO);
+      if (postDateText) {
+        const postDate = document.createElement("time");
+        postDate.className = "post-date";
+        const rawTimestamp = Number(post.timestamp);
+        postDate.dateTime = post.timestampISO || new Date(rawTimestamp < 1000000000000 ? rawTimestamp * 1000 : rawTimestamp).toISOString();
+        postDate.textContent = postDateText;
+        postDate.title = "תאריך ושעת פרסום ההודעה";
+        authorInfo.append(postDate);
+      }
       authorBlock.append(createAvatar(post.user), authorInfo);
       postMeta.append(authorBlock);
       const body = document.createElement("div");
