@@ -1444,6 +1444,64 @@
     }
   }
 
+  function ensureSidebarPreviewDialog() {
+    let dialog = $("forum-preview-dialog");
+    if (dialog) return dialog;
+    dialog = document.createElement("dialog");
+    dialog.id = "forum-preview-dialog";
+    dialog.className = "forum-preview-dialog";
+    dialog.innerHTML = '<div class="forum-preview-shell"><div class="forum-preview-heading"><h2 id="forum-preview-title">עדכונים</h2><button type="button" class="icon-button" data-preview-close aria-label="סגירה">×</button></div><div class="forum-preview-list" id="forum-preview-list"></div><div class="forum-preview-actions" id="forum-preview-actions"></div></div>';
+    dialog.querySelector("[data-preview-close]").addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+    document.body.append(dialog);
+    return dialog;
+  }
+
+  async function openSidebarPreview(kind) {
+    if (!state.loggedInUser) { $("login-dialog").showModal(); return; }
+    const dialog = ensureSidebarPreviewDialog();
+    const title = $("forum-preview-title"), list = $("forum-preview-list"), actions = $("forum-preview-actions");
+    title.textContent = kind === "notifications" ? "התראות אחרונות" : "צ׳אטים אחרונים";
+    list.replaceChildren(); actions.replaceChildren();
+    const loading = document.createElement("div"); loading.className = "forum-preview-empty"; loading.textContent = "טוען…"; list.append(loading);
+    if (!dialog.open) dialog.showModal();
+    try {
+      if (kind === "notifications") {
+        const data = await requestJson("/api/notifications");
+        const items = (Array.isArray(data.notifications) ? data.notifications : []).slice(0, 12);
+        list.replaceChildren();
+        if (!items.length) { const empty=document.createElement("div");empty.className="forum-preview-empty";empty.textContent="אין התראות להצגה.";list.append(empty); }
+        items.forEach(item => {
+          const button=document.createElement("button");button.type="button";button.className="notification-card"+(item.read?"":" notification-unread");
+          if(item.user)button.append(createAvatar(item.user,"small"));
+          const content=document.createElement("span");content.className="notification-content";
+          const body=document.createElement("strong");body.textContent=htmlToText(item.bodyShort||"התראה מהפורום");
+          const date=document.createElement("small");date.textContent=item.datetimeISO?new Date(item.datetimeISO).toLocaleString("he-IL"):"";
+          content.append(body,date);button.append(content);
+          button.addEventListener("click",async()=>{if(!item.read&&item.nid){try{await writeJson("/api/v3/notifications/"+encodeURIComponent(item.nid)+"/read","PUT",{});item.read=true;}catch(error){showStatus("לא ניתן לסמן את ההתראה כנקראה: "+error.message,true);return;}}dialog.close();if(item.path)openNotificationTarget(item.path);else loadNotifications();});
+          list.append(button);
+        });
+        const unread=items.filter(x=>!x.read&&x.nid);
+        const mark=makeButton("סימון הכול כנקרא","secondary-button",async()=>{mark.disabled=true;try{for(const item of unread)await writeJson("/api/v3/notifications/"+encodeURIComponent(item.nid)+"/read","PUT",{});showStatus("כל ההתראות שנטענו סומנו כנקראו.",false);dialog.close();await refreshUnreadCount();}catch(error){mark.disabled=false;showStatus("לא ניתן לסמן את כל ההתראות: "+error.message,true);}});
+        actions.append(mark,makeButton("פתיחת דף ההתראות","primary-button",()=>{dialog.close();loadNotifications();}));
+        const badge=$("sidebar-notification-count");if(badge){badge.textContent=unread.length?String(unread.length):"";badge.hidden=!unread.length;}
+      } else {
+        const raw=await requestJson("/api/v3/chats/?perPage=50"),data=writeResponse(raw);
+        const rooms=Array.isArray(data)?data:data.rooms||data.chats||data.results||[];
+        const unread=rooms.filter(room=>room.unread===true||Number(room.unreadCount||0)>0);
+        list.replaceChildren();
+        if(!rooms.length){const empty=document.createElement("div");empty.className="forum-preview-empty";empty.textContent="אין שיחות להצגה.";list.append(empty);}
+        rooms.slice(0,12).forEach(room=>{const id=room.roomId||room.id;if(!id)return;const button=document.createElement("button");button.type="button";button.className="chat-room-card"+(room.unread?" chat-room-unread":"");const name=document.createElement("strong");name.textContent=safeText(room.roomName||room.usernames||(room.users||[]).map(userName).filter(Boolean).join(", ")||"שיחה פרטית");const preview=document.createElement("span");preview.textContent=htmlToText(room.teaser&&room.teaser.content||room.lastMessage&&room.lastMessage.content||"פתיחת השיחה");const meta=document.createElement("span");meta.className="chat-room-meta";meta.textContent=room.unread?"הודעות שלא נקראו":Number(room.messageCount||0).toLocaleString("he-IL")+" הודעות";button.append(name,preview,meta);button.addEventListener("click",()=>{dialog.close();openChatRoom(id);});list.append(button);});
+        const mark=makeButton("סימון כל השיחות כנקראו","secondary-button",async()=>{mark.disabled=true;try{for(const room of unread){const id=room.roomId||room.id;if(id)await writeJson("/api/v3/chats/"+encodeURIComponent(id)+"/state","DELETE",{});}showStatus("השיחות שלא נקראו סומנו כנקראו.",false);dialog.close();await refreshUnreadCount();}catch(error){mark.disabled=false;showStatus("לא ניתן לסמן את כל השיחות: "+error.message,true);}});
+        actions.append(mark,makeButton("פתיחת דף הצ׳אטים","primary-button",()=>{dialog.close();loadChats();}));
+        const badge=$("sidebar-chat-count");if(badge){badge.textContent=unread.length?String(unread.length):"";badge.hidden=!unread.length;}
+      }
+    } catch(error) {
+      list.replaceChildren();const empty=document.createElement("div");empty.className="forum-preview-empty";empty.textContent="לא ניתן לטעון כרגע: "+error.message;list.append(empty);
+      actions.replaceChildren(makeButton(kind==="notifications"?"פתיחת דף ההתראות":"פתיחת דף הצ׳אטים","primary-button",()=>{dialog.close();kind==="notifications"?loadNotifications():loadChats();}));
+    }
+  }
+
   async function loadNotifications() {
     state.view = "notifications";
     updateTabs();
@@ -2827,7 +2885,7 @@
       const details=[];if(user.online===true||user.status==="online")details.push("מחובר כעת");else if(user.online===false||user.status==="offline")details.push("לא מחובר");
       if(user.postcount!==undefined)details.push(Number(user.postcount).toLocaleString("he-IL")+" הודעות");if(user.topiccount!==undefined)details.push(Number(user.topiccount).toLocaleString("he-IL")+" דיונים");if(user.reputation!==undefined)details.push("מוניטין "+Number(user.reputation).toLocaleString("he-IL"));
       const meta=document.createElement("p");meta.textContent=details.join(" · ")||"פרופיל משתמש בפורום";card.append(meta);
-      const open=document.createElement("button");open.type="button";open.className="forum-user-hover-open";open.textContent="פתיחת פרופיל";open.addEventListener("click",()=>{card.remove();loadUserProfile(slug);});card.append(open);
+      const open=document.createElement("button");open.type="button";open.className="forum-user-hover-open";open.textContent="פתיחת פרופיל";open.addEventListener("click",()=>{card.remove();openExternal("/user/"+encodeURIComponent(user.userslug||user.username||slug));});card.append(open);
     }catch(_){if(state.hoverAnchor===anchor&&card.isConnected)card.textContent="לא ניתן לטעון פרטי משתמש כרגע.";}
   }
   function wireUserHoverCard(){
@@ -2852,22 +2910,13 @@
     });
     $("settings-button").addEventListener("click",openSettings);
     if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const mobile=window.matchMedia&&window.matchMedia("(max-width: 620px)").matches;if(mobile){const opened=layout.classList.toggle("sidebars-open-mobile");$("sidebar-toggle").setAttribute("aria-expanded",opened?"true":"false");$("sidebar-toggle").title=opened?"סגירת סרגל הניווט":"הצגת סרגל הניווט";}else{const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-toggle").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-toggle").title=collapsed?"הצגת סרגלי הצד":"כיווץ סרגלי הצד";}});
-    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")loadNotifications();else if(v==="chats")loadChats();else if(v==="guides")loadCategory(13,"guides","מדריכים");else if(v==="account"){if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();}}));
+    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")openSidebarPreview("notifications");else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");else if(v==="account"){if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();}}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
     if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
     if ($("forward-button")) $("forward-button").addEventListener("click", () => history.forward());
     $("blocked-settings").addEventListener("click", openSettings);
     $("refresh-button").addEventListener("click", refreshCurrent);
-    if ($("unread-tab")) $("unread-tab").addEventListener("click", loadUnread);
-    if ($("chats-tab")) $("chats-tab").addEventListener("click", loadChats);
-    $("recent-tab").addEventListener("click", loadRecent);
-    $("categories-tab").addEventListener("click", loadCategories);
-    if ($("guides-tab")) $("guides-tab").addEventListener("click", () => loadCategory(13, "guides", "מדריכים"));
-    $("users-tab").addEventListener("click", () => loadUsers());
-    $("popular-tab").addEventListener("click", loadPopular);
-    $("tags-tab").addEventListener("click", loadTags);
-    $("groups-tab").addEventListener("click", loadGroups);
-    $("notifications-tab").addEventListener("click", loadNotifications);
+    // The former horizontal tab strip was removed; the sidebars are the sole navigation.
     $("logout-button").addEventListener("click", logoutFromForum);
     $("account-button").addEventListener("click", () => {
       if (state.loggedInUser) {
