@@ -2641,8 +2641,12 @@
     }
     container.append(replySection);
     $("forum-content").replaceChildren(container);
-    // Prefer NodeBB's bookmark (first unread post). Never use topic.index (list position) or postcount (topic end).
-    const requestedIndex = Number(fallback && fallback.targetIndex || topic.bookmark || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || topic.postIndex || 0);
+    // For the unread route, NodeBB returns the resolved first-unread index as postIndex.
+    // Do not coerce the unread route string or boolean bookmark values into a numeric index.
+    const fallbackIndex = fallback && fallback.targetIndex !== "unread" ? Number(fallback.targetIndex || 0) : 0;
+    const bookmarkIndex = typeof topic.bookmark === "number" ? topic.bookmark : 0;
+    const requestedIndex = Number(data && data.postIndex || topic.postIndex || fallbackIndex ||
+      bookmarkIndex || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || 0);
     if (requestedIndex > 0) {
       requestAnimationFrame(() => {
         const content = $("forum-content");
