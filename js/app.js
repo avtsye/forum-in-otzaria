@@ -2994,18 +2994,9 @@
 
   async function setForumPresence(status) {
     if(!state.loggedInUser){$("login-dialog").showModal();return;}
-    const allowed=["online","away","dnd","invisible"];
-    if(!allowed.includes(status))return;
-    try{
-      const uid=state.loggedInUser.uid;
-      if(!uid)throw new Error("שרת הפורום לא מסר מזהה משתמש.");
-      await writeJson("/api/v3/users/"+encodeURIComponent(uid)+"/status","PUT",{status});
-      state.loggedInUser.status=status;
-      updateSidebarProfile();
-      showStatus("הסטטוס עודכן.",false);
-    }catch(error){
-      showStatus("לא ניתן לעדכן את הסטטוס דרך ממשק הפורום: "+error.message,true);
-    }
+    const labels={online:"מחובר",away:"לא נמצא",dnd:"נא לא להפריע",invisible:"מוסתר"};
+    if(!Object.prototype.hasOwnProperty.call(labels,status))return;
+    showStatus("בחירת הסטטוס «"+labels[status]+"» נשמרת כרגע כתצוגה בלבד. NodeBB מעדכן סטטוס דרך חיבור Socket.IO בזמן אמת, וממשק הרשת של התוסף הנוכחי מספק בקשות HTTP בלבד; לכן לא נשלחה בקשה לא נתמכת ולא הוצג כאילו הסטטוס השתנה.",true);
     closeProfileMenu();
   }
 
