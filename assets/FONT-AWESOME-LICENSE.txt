@@ -1,0 +1,10 @@
+Font Awesome Free 6.7.2 — Solid SVG icon artwork
+
+The SVG icon artwork embedded in index.html is from Font Awesome Free 6.7.2.
+Copyright 2024 Fonticons, Inc.
+Icon license: Creative Commons Attribution 4.0 International (CC BY 4.0).
+https://fontawesome.com/license/free
+https://creativecommons.org/licenses/by/4.0/
+
+The icons are embedded locally as SVG symbols. No remote stylesheet, font, CDN,
+or runtime request to Font Awesome is used by the plugin.
