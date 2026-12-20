@@ -211,19 +211,37 @@
   }
 
   function captureCookies(headers) {
-    if (!headers) return;
-    const raw = headers["set-cookie"] || headers["Set-Cookie"] || "";
-    if (!raw) return;
-    const parts = String(raw).split(/, (?=[^;,]+=)/);
-    parts.forEach((part) => {
-      const first = part.split(";")[0].trim();
-      const separator = first.indexOf("=");
-      if (separator <= 0) return;
-      const name = first.slice(0, separator).trim();
-      const value = first.slice(separator + 1).trim();
-      if (!value || /max-age=0/i.test(part)) state.sessionCookies.delete(name);
-      else state.sessionCookies.set(name, value);
+    if (!headers) return false;
+    let raw = "";
+    if (Array.isArray(headers)) {
+      const entry = headers.find(item => item && String(item.name || item.key || "").toLowerCase() === "set-cookie");
+      raw = entry ? entry.value : "";
+    } else if (typeof headers.get === "function") {
+      raw = headers.get("set-cookie") || "";
+    } else {
+      const key = Object.keys(headers).find(name => name.toLowerCase() === "set-cookie");
+      raw = key ? headers[key] : "";
+    }
+    if (!raw) return false;
+    const values = Array.isArray(raw) ? raw : [String(raw)];
+    let changed = false;
+    values.forEach(value => {
+      // A combined Set-Cookie header may contain an Expires date with a comma.
+      String(value).split(/,(?=\\s*[^;,=]+=[^;,]*)/).forEach(part => {
+        const first = part.split(";")[0].trim();
+        const separator = first.indexOf("=");
+        if (separator <= 0) return;
+        const name = first.slice(0, separator).trim();
+        const cookieValue = first.slice(separator + 1).trim();
+        const expired = /(?:^|;)\\s*max-age\\s*=\\s*0/i.test(part) || /(?:^|;)\\s*expires\\s*=\\s*(?:Thu, 01 Jan 1970|Thu, 01 Jan 1970)/i.test(part);
+        if (!cookieValue || expired) {
+          if (state.sessionCookies.has(name)) { state.sessionCookies.delete(name); changed = true; }
+        } else if (state.sessionCookies.get(name) !== cookieValue) {
+          state.sessionCookies.set(name, cookieValue); changed = true;
+        }
+      });
     });
+    return changed;
   }
 
   async function requestRaw(path, options = {}) {
@@ -243,7 +261,8 @@
     for await (const chunk of stream) {
       if (chunk.type === "response") {
         response = chunk;
-        captureCookies(chunk.headers);
+        const cookiesChanged = captureCookies(chunk.headers);
+        if (cookiesChanged && state.loggedInUser) await saveSession();
       } else if (chunk.type === "data") {
         text += chunk.body || "";
         if (text.length > 2500000) throw new Error("תגובת הפורום גדולה מדי להצגה.");
@@ -333,14 +352,25 @@
     }
   }
 
+  let sessionSaveQueue = Promise.resolve();
   async function saveSession() {
     if (!hostAvailable() || !state.sessionCookies.size) return false;
-    const session = { cookies: Array.from(state.sessionCookies.entries()), savedAt: Date.now() };
-    try {
+    const session = { version: 2, cookies: Array.from(state.sessionCookies.entries()), savedAt: Date.now() };
+    sessionSaveQueue = sessionSaveQueue.catch(() => {}).then(async () => {
       await hostCall("storage.set", { key: SESSION_STORAGE_KEY, value: session });
+      const verified = await hostCall("storage.get", { key: SESSION_STORAGE_KEY });
+      if (!verified || !Array.isArray(verified.cookies) || !verified.cookies.length) {
+        throw new Error("אוצריא לא אישרה שהאסימון נשמר באחסון.");
+      }
+      const savedNames = new Set(verified.cookies.map(pair => Array.isArray(pair) ? pair[0] : ""));
+      if (!session.cookies.every(pair => savedNames.has(pair[0]))) {
+        throw new Error("האחסון החזיר נתוני התחברות חלקיים.");
+      }
       return true;
-    } catch (error) {
-      showStatus("התחברת, אך אוצריא לא הצליחה לשמור את ההתחברות להמשך: " + error.message, true);
+    });
+    try { return await sessionSaveQueue; }
+    catch (error) {
+      showStatus("ההתחברות פעילה כרגע, אך שמירתה להמשך נכשלה. נסה שוב בעוד רגע. פרטים: " + error.message, true);
       return false;
     }
   }
@@ -358,25 +388,45 @@
   }
 
   async function checkSession() {
+    let saved = null;
     try {
-      const saved = hostAvailable() ? await hostCall("storage.get", { key: SESSION_STORAGE_KEY }) : null;
-      if (!saved || !Array.isArray(saved.cookies) || !saved.cookies.length) {
-        updateAccountButton();
-        return;
-      }
-      state.sessionCookies = new Map(saved.cookies.filter((pair) =>
-        Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string" && typeof pair[1] === "string"
-      ));
-      if (!state.sessionCookies.size) return clearSavedSession();
+      if (!hostAvailable()) { updateAccountButton(); return; }
+      saved = await hostCall("storage.get", { key: SESSION_STORAGE_KEY });
+    } catch (error) {
+      updateAccountButton();
+      showStatus("לא ניתן כרגע לקרוא את ההתחברות השמורה. פרטי ההתחברות לא נמחקו; אפשר לנסות לרענן. " + error.message, true);
+      return;
+    }
+    if (!saved || !Array.isArray(saved.cookies) || !saved.cookies.length) {
+      updateAccountButton();
+      return;
+    }
+    state.sessionCookies = new Map(saved.cookies.filter(pair =>
+      Array.isArray(pair) && pair.length === 2 && typeof pair[0] === "string" && typeof pair[1] === "string"
+    ));
+    if (!state.sessionCookies.size) { await clearSavedSession(); return; }
+    try {
       const me = await requestJson("/api/self");
       const user = me.user || me;
-      if (!user || !(user.uid || user.userslug || user.username)) throw new Error("הסשן אינו תקף");
+      if (!user || !(user.uid || user.userslug || user.username)) {
+        await clearSavedSession();
+        return;
+      }
       state.loggedInUser = user;
       const config = await requestJson("/api/config");
       state.csrfToken = safeText(config.csrf_token || config.csrfToken || "");
       updateAccountButton();
-    } catch (_) {
-      await clearSavedSession();
+      await saveSession();
+    } catch (error) {
+      const statusMatch = String(error.message || "").match(/HTTP (\\d+)/i);
+      const status = statusMatch ? Number(statusMatch[1]) : 0;
+      if (status === 401 || status === 403) {
+        await clearSavedSession();
+      } else {
+        // A temporary network/server error must never erase a valid saved session.
+        updateAccountButton();
+        showStatus("לא ניתן לאמת כעת את ההתחברות מול הפורום. פרטי ההתחברות נשמרו ולא נמחקו; נסה לרענן בעוד זמן קצר. " + error.message, true);
+      }
     }
   }
 
