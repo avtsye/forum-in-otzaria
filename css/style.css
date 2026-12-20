@@ -102,7 +102,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 .post-author{display:flex;align-items:center;gap:var(--space-sm,8px)}
 .post-author-info{display:flex;flex-direction:column;gap:2px}
 .post-author-info strong{font-size:var(--text-body-sm,14px);color:var(--color-on-surface)}
-.post-author-info span{font-size:var(--text-meta,12px);color:var(--muted)}
+.post-author-info span,.post-author-info time{font-size:var(--text-meta,12px);color:var(--muted)}
 .post-body{margin-top:var(--space-sm,8px);line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--text-body-sm,14px)}
 .post-actions{display:flex;justify-content:flex-start;gap:var(--space-xs,4px);margin-top:var(--space-sm,8px);padding-top:var(--space-xs,4px);border-top:1px solid var(--line)}
 .post-quote-button{min-height:32px;padding-inline:var(--space-md,12px);font-size:var(--text-meta,12px)}
