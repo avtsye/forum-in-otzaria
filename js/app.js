@@ -1480,6 +1480,7 @@
   function renderTopics(topics, title, unreadOnly = false) {
     const container = document.createElement("div");
     container.append(sectionHeading(title, "הנתונים נטענים ישירות מהפורום המקורי."));
+    if (state.view === "category" && state.currentCategory) renderCategoryControls(container);
     if (state.view === "category" && state.currentCategory && state.loggedInUser) {
       const createButton = makeButton("דיון חדש", "primary-button new-topic-trigger", () => {
         if (container.querySelector(".new-topic-form")) return;
@@ -1599,6 +1600,10 @@
       list.append(button);
     });
     container.append(list);
+    if (state.view === "category" && state.currentCategory && state.currentCategory.hasMore) {
+      const moreButton = makeButton("טעינת דיונים נוספים", "secondary-button category-load-more", () => loadMoreCategoryTopics(moreButton));
+      container.append(moreButton);
+    }
     $("forum-content").replaceChildren(container);
   }
 
@@ -1666,22 +1671,143 @@
     $("forum-content").replaceChildren(container);
   }
 
-  async function loadCategory(cid, slug, name) {
+  async function loadCategory(cid, slug, name, sort) {
     state.view = "category";
-    state.currentCategory = { cid: String(cid), slug: String(slug || ""), name: name || "דיוני הקטגוריה" };
+    const previous = state.currentCategory || {};
+    state.currentCategory = {
+      cid: String(cid),
+      slug: String(slug || ""),
+      name: name || previous.name || "דיוני הקטגוריה",
+      sort: sort || previous.sort || "recently_replied",
+      topics: [],
+      nextStart: null,
+      hasMore: false,
+      loadingMore: false,
+      meta: null
+    };
     updateTabs();
     showStatus("");
     setLoading("טוען דיוני קטגוריה…");
     const request = ++state.requestId;
     try {
-      const data = await requestJson("/api/category/" + encodeURIComponent(cid) + "/" + encodeURIComponent(slug) + "/1");
+      const query = "?sort=" + encodeURIComponent(state.currentCategory.sort);
+      const data = await requestJson("/api/category/" + encodeURIComponent(cid) + "/" + encodeURIComponent(slug || "") + "/1" + query);
       if (request !== state.requestId) return;
-      renderTopics(normalizeTopics(data), name || "דיוני הקטגוריה");
+      const category = state.currentCategory;
+      category.meta = data;
+      category.topics = normalizeTopics(data);
+      const nextStart = Number(data && data.nextStart);
+      category.nextStart = Number.isFinite(nextStart) && nextStart > 0 ? nextStart : null;
+      const total = Number(data && (data.topic_count ?? data.topicCount ?? data.totalTopicCount));
+      category.hasMore = category.nextStart !== null && (!Number.isFinite(total) || category.nextStart < total);
+      renderTopics(category.topics, category.name);
     } catch (error) {
       if (request !== state.requestId) return;
       showStatus(error.message, true);
       renderRetry("לא ניתן לטעון את דיוני הקטגוריה.");
     }
+  }
+
+  async function loadMoreCategoryTopics(button) {
+    const category = state.currentCategory;
+    if (!category || !category.nextStart || category.loadingMore) return;
+    category.loadingMore = true;
+    if (button) {
+      button.disabled = true;
+      button.textContent = "טוען דיונים נוספים…";
+    }
+    try {
+      const path = "/api/v3/categories/" + encodeURIComponent(category.cid) + "/topics?after=" +
+        encodeURIComponent(category.nextStart) + "&categoryTopicSort=" + encodeURIComponent(category.sort || "recently_replied");
+      const response = await requestJson(path);
+      const page = writeResponse(response);
+      const incoming = normalizeTopics(page);
+      const known = new Set(category.topics.map(topic => String(topic.tid || topic.topic_id || topic.id || "")));
+      incoming.forEach(topic => {
+        const id = String(topic.tid || topic.topic_id || topic.id || "");
+        if (!id || !known.has(id)) {
+          category.topics.push(topic);
+          if (id) known.add(id);
+        }
+      });
+      const nextStart = Number(page && page.nextStart);
+      category.nextStart = Number.isFinite(nextStart) && nextStart > category.nextStart ? nextStart : null;
+      const total = Number(category.meta && (category.meta.topic_count ?? category.meta.topicCount ?? category.meta.totalTopicCount));
+      category.hasMore = category.nextStart !== null &&
+        (!Number.isFinite(total) || category.nextStart < total) && incoming.length > 0;
+      renderTopics(category.topics, category.name);
+    } catch (error) {
+      category.loadingMore = false;
+      if (button) {
+        button.disabled = false;
+        button.textContent = "טעינת דיונים נוספים";
+      }
+      showStatus("לא ניתן לטעון דיונים נוספים: " + error.message, true);
+    }
+  }
+
+  function renderCategoryControls(container) {
+    const category = state.currentCategory;
+    if (!category) return;
+    const toolbar = document.createElement("div");
+    toolbar.className = "category-toolbar";
+    const sortLabel = document.createElement("label");
+    sortLabel.className = "category-sort-label";
+    sortLabel.textContent = "מיון דיונים";
+    const sortSelect = document.createElement("select");
+    sortSelect.className = "category-sort-select";
+    [
+      ["recently_replied", "התגובות האחרונות"],
+      ["recently_created", "הדיונים החדשים"],
+      ["most_posts", "הכי הרבה תגובות"],
+      ["most_votes", "הכי הרבה הצבעות"],
+      ["most_views", "הכי נצפים"]
+    ].forEach(([value, label]) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      sortSelect.append(option);
+    });
+    sortSelect.value = category.sort || "recently_replied";
+    sortSelect.addEventListener("change", () => loadCategory(category.cid, category.slug, category.name, sortSelect.value));
+    toolbar.append(sortLabel, sortSelect);
+
+    if (state.loggedInUser) {
+      const meta = category.meta || {};
+      const watchState = meta.isIgnored ? "ignoring" : (meta.isWatched || meta.isTracked ? "watching" : "notwatching");
+      const watchButton = makeButton(
+        watchState === "watching" ? "הפסק מעקב" : "עקוב אחר הקטגוריה",
+        "secondary-button",
+        async () => {
+          watchButton.disabled = true;
+          try {
+            const nextState = watchState === "watching" ? "notwatching" : "watching";
+            await writeJson("/api/v3/categories/" + encodeURIComponent(category.cid) + "/watch", "PUT", { state: nextState });
+            await loadCategory(category.cid, category.slug, category.name, category.sort);
+          } catch (error) {
+            watchButton.disabled = false;
+            showStatus("לא ניתן לשנות את מצב המעקב בקטגוריה: " + error.message, true);
+          }
+        }
+      );
+      const ignoreButton = makeButton(
+        watchState === "ignoring" ? "הפסק התעלמות" : "התעלם מהקטגוריה",
+        "secondary-button",
+        async () => {
+          ignoreButton.disabled = true;
+          try {
+            const nextState = watchState === "ignoring" ? "notwatching" : "ignoring";
+            await writeJson("/api/v3/categories/" + encodeURIComponent(category.cid) + "/watch", "PUT", { state: nextState });
+            await loadCategory(category.cid, category.slug, category.name, category.sort);
+          } catch (error) {
+            ignoreButton.disabled = false;
+            showStatus("לא ניתן לשנות את מצב ההתעלמות בקטגוריה: " + error.message, true);
+          }
+        }
+      );
+      toolbar.append(watchButton, ignoreButton);
+    }
+    container.append(toolbar);
   }
 
   function renderSearchResults(data, query) {
@@ -1705,6 +1831,7 @@
     const container = document.createElement("div");
     const back = makeButton("חזרה לרשימה", "secondary-button back-button", () => {
       if (state.returnView === "categories") loadCategories();
+      else if (state.returnView === "category" && state.currentCategory) loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name, state.currentCategory.sort);
       else if (state.returnView === "unread") loadUnread();
       else loadRecent();
     });
@@ -2209,7 +2336,7 @@
     if (state.view === "user" && state.currentUser) return loadUserProfile(state.currentUser);
     if (state.view === "topic" && state.currentTopic) return loadTopic(state.currentTopic);
     if (state.view === "search") return searchForum($("search-input").value);
-    if (state.view === "category") return loadRecent();
+    if (state.view === "category" && state.currentCategory) return loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name, state.currentCategory.sort);
     return loadRecent();
   }
 
