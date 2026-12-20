@@ -459,3 +459,26 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--color-primary);
 
 .chat-message-read-state{display:block;color:var(--muted);font-size:var(--text-meta,11px);margin:2px 4px 0}
 .chat-room-card[hidden],.chat-message[hidden],.notification-card[hidden]{display:none!important}
+
+
+.search-advanced-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-sm,8px);margin:0 0 var(--space-md,16px);padding:var(--space-sm,8px);border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+.search-advanced-toolbar select,.user-section-filter{min-height:var(--field-height,42px);max-width:100%;padding:0 var(--space-smd,12px);border:1px solid var(--line);border-radius:var(--radius);background:var(--card);color:inherit}
+.user-section-filter{display:block;width:min(100%,360px);margin:0 0 var(--space-md,16px)}
+.topic-card,.post-card,.chat-message,.notification-card{animation:forum-content-enter .16s ease-out}
+@keyframes forum-content-enter{from{opacity:.72;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+:root[data-forum-theme="dark"]{
+  color-scheme:dark!important;
+  --surface-panel:Canvas!important;--surface-card:color-mix(in srgb,Canvas 92%,CanvasText)!important;--surface-top-bar:ButtonFace!important;
+  --color-surface:Canvas!important;--color-on-surface:CanvasText!important;--color-on-surface-variant:GrayText!important;
+  --color-primary:Highlight!important;--color-on-primary:HighlightText!important;
+  --color-secondary-container:ButtonFace!important;--color-on-secondary-container:ButtonText!important;
+  --color-outline-variant:GrayText!important;--color-outline:GrayText!important;
+}
+:root[data-forum-theme="light"]{
+  color-scheme:light!important;
+  --surface-panel:Canvas!important;--surface-card:color-mix(in srgb,Canvas 96%,CanvasText)!important;--surface-top-bar:ButtonFace!important;
+  --color-surface:Canvas!important;--color-on-surface:CanvasText!important;--color-on-surface-variant:GrayText!important;
+  --color-primary:Highlight!important;--color-on-primary:HighlightText!important;
+  --color-secondary-container:ButtonFace!important;--color-on-secondary-container:ButtonText!important;
+  --color-outline-variant:GrayText!important;--color-outline:GrayText!important;
+}
