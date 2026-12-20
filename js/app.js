@@ -546,8 +546,10 @@
   }
 
   function avatarUrl(user){if(!user||typeof user!=="object")return"";let c=user.picture||user.avatar||user.uploadedpicture||user.profileImage||user.profileimage||user.userImage||user.gravatar||"";if(c&&typeof c==="object")c=c.url||c.src||c.path||c.href||"";return typeof c==="string"&&c.trim()?safeMediaUrl(c.trim()):"";}
-  function userGroupNames(user){if(!user||typeof user!=="object")return[];const raw=Array.isArray(user.groups)?user.groups:Array.isArray(user.groupNames)?user.groupNames:[];const names=raw.map(g=>typeof g==="string"?g:(g&&(g.displayName||g.name||g.slug))||"").map(x=>safeText(x).trim()).filter(Boolean);if(user.groupTitle)names.unshift(safeText(user.groupTitle));return[...new Set(names)].slice(0,6);}
-  function appendUserGroups(container,user){const names=userGroupNames(user);if(!names.length)return;const old=container.querySelector(".post-user-groups");if(old)old.remove();const wrap=document.createElement("span");wrap.className="post-user-groups";wrap.setAttribute("aria-label","קבוצות המשתמש");names.forEach(name=>{const chip=document.createElement("span");chip.className="post-user-group";chip.textContent=name;wrap.append(chip);});container.append(wrap);}
+  function userGroupEntries(user){if(!user||typeof user!=="object")return[];const raw=Array.isArray(user.groups)?user.groups:Array.isArray(user.groupNames)?user.groupNames:[];const entries=raw.map(g=>typeof g==="string"?{name:g}:g&&typeof g==="object"?g:null).filter(Boolean).map(g=>({name:safeText(g.displayName||g.name||g.slug||"").trim(),bg:safeText(g.labelColor||g.labelcolor||g.color||""),fg:safeText(g.textColor||g.textcolor||"")})).filter(g=>g.name);if(user.groupTitle)entries.unshift({name:safeText(user.groupTitle),bg:safeText(user.groupLabelColor||""),fg:safeText(user.groupTextColor||"")});return entries.slice(0,6);}
+  function userGroupNames(user){return userGroupEntries(user).map(g=>g.name);}
+  function safeGroupColor(v){return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i.test(String(v||"").trim())?String(v).trim():"";}
+  function appendUserGroups(container,user){const groups=userGroupEntries(user);if(!groups.length)return;const old=container.querySelector(".post-user-groups");if(old)old.remove();const wrap=document.createElement("span");wrap.className="post-user-groups";wrap.setAttribute("aria-label","קבוצות המשתמש");groups.forEach(g=>{const chip=document.createElement("span");chip.className="post-user-group";chip.textContent=g.name;const bg=safeGroupColor(g.bg),fg=safeGroupColor(g.fg);if(bg){chip.style.backgroundColor=bg;chip.style.borderColor=bg;}if(fg)chip.style.color=fg;wrap.append(chip);});container.append(wrap);}
   async function hydratePostUserGroups(container,user){if(userGroupNames(user).length){appendUserGroups(container,user);return;}const slug=safeText(user&&(user.userslug||user.username));if(!slug)return;let pending=state.postGroupRequests.get(slug);if(!pending){pending=requestJson("/api/user/"+encodeURIComponent(slug)).then(d=>d.user||d).catch(()=>null);state.postGroupRequests.set(slug,pending);}const full=await pending;if(full&&container.isConnected)appendUserGroups(container,full);}
   function appendPostAttachments(container,post){const files=[post&&post.attachments,post&&post.files,post&&post.images].flatMap(v=>Array.isArray(v)?v:[]);if(!files.length)return;const gallery=document.createElement("div");gallery.className="post-attachment-gallery";const seen=new Set();files.forEach(file=>{const raw=typeof file==="string"?file:file&&(file.url||file.src||file.path||file.href),src=safeMediaUrl(raw);if(!src||seen.has(src))return;seen.add(src);const link=document.createElement("a");link.href=src;link.target="_blank";link.rel="noopener noreferrer";link.className="post-attachment-link";link.title=file&&file.name?safeText(file.name):"פתיחת קובץ מצורף";if(/\.(?:png|jpe?g|gif|webp|avif)(?:\?|$)/i.test(src)){const img=document.createElement("img");img.src=src;img.alt=file&&file.name?safeText(file.name):"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";link.append(img);}else{const label=document.createElement("span");label.textContent=file&&file.name?safeText(file.name):"קובץ מצורף";link.append(label);}gallery.append(link);});if(gallery.childElementCount)container.append(gallery);}
 
@@ -1035,11 +1037,16 @@
     }
   }
 
+  function ensureSearchDialog(){let d=$("forum-search-dialog");if(d)return d;d=document.createElement("dialog");d.id="forum-search-dialog";d.className="forum-search-dialog";d.innerHTML='<form id="forum-search-form" class="forum-search-dialog-form"><div class="forum-search-title"><strong>חיפוש בפורום</strong><button type="button" class="icon-button" data-close>×</button></div><label for="search-input">מה ברצונך לחפש?</label><input id="search-input" type="search" placeholder="הקלד מילות חיפוש…" required><div class="forum-search-options"><label>חפש בתוך</label><select id="search-in-dialog"><option value="titlesposts">כותרות ותוכן</option><option value="titles">כותרות בלבד</option><option value="posts">תוכן הודעות בלבד</option><option value="bookmarks">סימניות</option></select><label>מיין לפי</label><select id="search-sort-dialog"><option value="relevance">רלוונטיות</option><option value="timestamp">תאריך</option><option value="votes">הצבעות</option><option value="topic.postcount">מספר תגובות</option><option value="topic.viewcount">מספר צפיות</option></select></div><div class="forum-search-actions"><button type="button" class="secondary-button" data-close>ביטול</button><button type="submit" class="primary-button"><i class="fa fa-search"></i> חיפוש</button></div></form>';d.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>d.close()));d.addEventListener("click",e=>{if(e.target===d)d.close();});d.querySelector("form").addEventListener("submit",e=>{e.preventDefault();const q=$("search-input").value.trim();if(!q)return;state.searchIn=$("search-in-dialog").value;state.searchSort=$("search-sort-dialog").value;d.close();searchForum(q);});document.body.append(d);return d;}
+  function openSearchDialog(){const d=ensureSearchDialog();d.showModal();$("search-input").focus();}
+
   async function searchForum(term, options = {}) {
     const query = term.trim();
     if (!query) return loadRecent();
     if (options.in) state.searchIn = options.in;
     if (options.sort) state.searchSort = options.sort;
+    if(options.direction)state.searchDirection=options.direction;
+    if(options.perPage)state.searchPerPage=Number(options.perPage);
     state.searchPage = Number(options.page || 1);
     pushForumHistory("/search/" + encodeURIComponent(query));
     state.view = "search";
@@ -1048,7 +1055,7 @@
     setLoading("מחפש בפורום…");
     const request = ++state.requestId;
     try {
-      const params = new URLSearchParams({ term: query, in: state.searchIn, sortBy: state.searchSort, sortDirection: "desc", page: String(state.searchPage), itemsPerPage: "20" });
+      const params = new URLSearchParams({ term: query, in: state.searchIn, sortBy: state.searchSort, sortDirection: options.direction||state.searchDirection||"desc", page: String(state.searchPage), itemsPerPage: String(options.perPage||state.searchPerPage||20) });
       const data = await requestJson("/api/search?" + params.toString());
       if (request !== state.requestId) return;
       state.searchPageCount = Math.max(1, Number(data.pageCount || data.pagination && data.pagination.pageCount || 1));
@@ -1068,6 +1075,7 @@
 
   async function loadUsers(term = "", section = state.currentUserSection || "joindate") {
     state.currentUserSection = section;
+    state.userSearchBy=state.userSearchBy||"username";
     pushForumHistory("/users?section=" + encodeURIComponent(section) + (term ? "&term=" + encodeURIComponent(term) : ""));
     state.view = "users";
     updateTabs();
@@ -1075,7 +1083,7 @@
     setLoading("טוען את רשימת המשתמשים…");
     const request = ++state.requestId;
     try {
-      const data = await requestJson("/api/users?section=" + encodeURIComponent(section) + (term ? "&term=" + encodeURIComponent(term) : ""));
+      let data;const endpoint=term?"/api/v3/users?query="+encodeURIComponent(term)+"&searchBy="+encodeURIComponent(state.userSearchBy||"username"):"/api/users?section="+encodeURIComponent(section);try{data=await requestJson(endpoint);}catch(error){if(!term)throw error;data=await requestJson("/api/users?section="+encodeURIComponent(section)+"&term="+encodeURIComponent(term));}
       if (request !== state.requestId) return;
       renderUsers(normalizeUsers(data), data.userCount, term, section);
       $("connection-label").textContent = "רשימת המשתמשים מהפורום המקורי";
@@ -1093,7 +1101,8 @@
     [["joindate","הצטרפו לאחרונה"],["online","מחוברים כעת"],["sort-posts","לפי מספר הודעות"],["sort-reputation","לפי מוניטין"]].forEach(([value,label]) => { const option=document.createElement("option"); option.value=value; option.textContent=label; sectionSelect.append(option); });
     sectionSelect.value = section;
     sectionSelect.addEventListener("change", () => loadUsers(term || "", sectionSelect.value));
-    container.append(sectionSelect);
+    const searchBy=document.createElement("select");searchBy.className="user-search-by";searchBy.setAttribute("aria-label","חפש משתמש לפי");[["username","שם משתמש"],["fullname","שם מלא"]].forEach(([v,l])=>{const o=document.createElement("option");o.value=v;o.textContent=l;searchBy.append(o);});searchBy.value=state.userSearchBy||"username";searchBy.addEventListener("change",()=>{state.userSearchBy=searchBy.value;if(term)loadUsers(term,sectionSelect.value);});
+    const filters=document.createElement("div");filters.className="user-filter-bar";filters.append(sectionSelect,searchBy);container.append(filters);
     const list = document.createElement("div");
     list.className = "user-list";
     if (!users.length) {
@@ -1147,6 +1156,8 @@
     }
   }
 
+  async function loadUserConnections(slug,kind){const title=kind==="followers"?"עוקבים אחר המשתמש":"משתמשים שהמשתמש עוקב אחריהם";state.view="user-connections";updateTabs();setLoading("טוען "+title+"…");const request=++state.requestId;try{const data=await requestJson("/api/user/"+encodeURIComponent(slug)+"/"+kind);if(request!==state.requestId)return;const users=normalizeUsers(data),container=document.createElement("div");container.append(sectionHeading(title,users.length+" משתמשים"),makeButton("חזרה לפרופיל","secondary-button back-button",()=>loadUserProfile(slug)));const list=document.createElement("div");list.className="user-list";if(!users.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="לא נמצאו משתמשים להצגה.";list.append(empty);}users.forEach(u=>{const b=document.createElement("button");b.type="button";b.className="user-card forum-user-hover-target";b.dataset.userSlug=safeText(u.userslug||u.username);const d=document.createElement("span");d.className="user-card-details";const n=document.createElement("strong");n.textContent=userName(u)||"משתמש";d.append(n);b.append(createAvatar(u),d);b.addEventListener("click",()=>loadUserProfile(u.userslug||u.username));list.append(b);});container.append(list);$("forum-content").replaceChildren(container);}catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את הרשימה: "+error.message,true);renderRetry("רשימת המשתמשים אינה זמינה.");}}
+
   function renderUserProfile(user) {
     const container = document.createElement("div");
     const back = makeButton("חזרה לרשימת המשתמשים", "secondary-button back-button", () => loadUsers($("search-input").value));
@@ -1180,6 +1191,7 @@
       stats.append(item);
     });
     card.append(stats);
+    const relations=document.createElement("div");relations.className="profile-relations";relations.append(makeButton("עוקבים אחריו"+(Number(user.followerCount||0)?" · "+Number(user.followerCount).toLocaleString("he-IL"):""),"secondary-button",()=>loadUserConnections(user.userslug||user.username,"followers")),makeButton("במעקב אחריהם"+(Number(user.followingCount||0)?" · "+Number(user.followingCount).toLocaleString("he-IL"):""),"secondary-button",()=>loadUserConnections(user.userslug||user.username,"following")));card.append(relations);
     const joined = user.joindateISO || user.joindate;
     if (joined) {
       const joinedText = document.createElement("p");
@@ -2297,7 +2309,9 @@
     [["relevance","רלוונטיות"],["timestamp","תאריך"],["votes","הצבעות"],["topic.postcount","מספר תגובות"],["topic.viewcount","מספר צפיות"],["topic.title","כותרת"]].forEach(([value,label]) => { const option=document.createElement("option"); option.value=value; option.textContent=label; sortSelect.append(option); });
     sortSelect.value=state.searchSort;
     sortSelect.addEventListener("change",()=>searchForum(query,{sort:sortSelect.value,page:1}));
-    toolbar.append(inSelect,sortSelect);
+    const direction=document.createElement("select");direction.setAttribute("aria-label","כיוון המיון");[["desc","יורד"],["asc","עולה"]].forEach(([v,l])=>{const o=document.createElement("option");o.value=v;o.textContent=l;direction.append(o);});direction.value=state.searchDirection||"desc";direction.addEventListener("change",()=>searchForum(query,{direction:direction.value,page:1}));
+    const perPage=document.createElement("select");perPage.setAttribute("aria-label","תוצאות בעמוד");[[20,"20 תוצאות"],[40,"40 תוצאות"],[80,"80 תוצאות"]].forEach(([v,l])=>{const o=document.createElement("option");o.value=String(v);o.textContent=l;perPage.append(o);});perPage.value=String(state.searchPerPage||20);perPage.addEventListener("change",()=>searchForum(query,{perPage:Number(perPage.value),page:1}));
+    toolbar.append(inSelect,sortSelect,direction,perPage);
     if(state.searchPageCount>1){
       const pageInfo=document.createElement("span"); pageInfo.textContent="עמוד "+state.searchPage+" מתוך "+state.searchPageCount;
       const previous=makeButton("הקודם","secondary-button",()=>searchForum(query,{page:Math.max(1,state.searchPage-1)})); previous.disabled=state.searchPage<=1;
@@ -2307,6 +2321,12 @@
     $("forum-content").insertBefore(toolbar,$("forum-content").firstChild);
     if (!topics.length) showStatus("החיפוש הסתיים, אך לא נמצאו דיונים תואמים.");
   }
+
+  function askForumConfirmation(title,message){return new Promise(resolve=>{let d=$("forum-confirm-dialog");if(!d){d=document.createElement("dialog");d.id="forum-confirm-dialog";d.className="forum-confirm-dialog";d.innerHTML='<div class="forum-confirm-body"><strong id="forum-confirm-title"></strong><p id="forum-confirm-message"></p><div class="forum-confirm-actions"><button type="button" class="secondary-button" data-no>ביטול</button><button type="button" class="primary-button" data-yes>אישור</button></div></div>';document.body.append(d);} $("forum-confirm-title").textContent=title;$("forum-confirm-message").textContent=message;const yes=d.querySelector("[data-yes]"),no=d.querySelector("[data-no]");const finish=v=>{if(d.open)d.close();yes.removeEventListener("click",onYes);no.removeEventListener("click",onNo);resolve(v);};const onYes=()=>finish(true),onNo=()=>finish(false);yes.addEventListener("click",onYes);no.addEventListener("click",onNo);d.addEventListener("cancel",()=>finish(false),{once:true});d.showModal();});}
+  function voterArray(data,kind){const p=data&&data.post||data&&data.response&&data.response.post||data||{},keys=kind==="up"?["upvoters","upVoters","upvoteUsers","upvotedBy"]:["downvoters","downVoters","downvoteUsers","downvotedBy"];for(const k of keys)if(Array.isArray(p[k]))return p[k];const v=p.votes||{},n=kind==="up"?v.up||v.upvotes:v.down||v.downvotes;if(Array.isArray(n))return n;if(n&&Array.isArray(n.users))return n.users;return [];}
+  function ensureVoterDialog(){let d=$("forum-voters-dialog");if(d)return d;d=document.createElement("dialog");d.id="forum-voters-dialog";d.className="forum-preview-dialog";d.innerHTML='<div class="forum-preview-shell"><div class="forum-preview-heading"><h2 id="voters-title">מצביעים</h2><button type="button" class="icon-button">×</button></div><div class="forum-preview-list" id="voters-list"></div></div>';d.querySelector("button").addEventListener("click",()=>d.close());document.body.append(d);return d;}
+  async function showVoters(pid,kind,post,canDown){if(kind==="down"&&!canDown)return;const d=ensureVoterDialog(),list=$("voters-list");$("voters-title").textContent=kind==="up"?"מי אהב את ההודעה?":"מי סימן דיסלייק?";list.textContent="טוען…";d.showModal();try{let users=voterArray(post,kind);if(!users.length){const response=await requestJson("/api/v3/posts/"+encodeURIComponent(pid));users=voterArray(writeResponse(response),kind);}list.replaceChildren();if(!users.length){const empty=document.createElement("div");empty.className="forum-preview-empty";empty.textContent="שרת הפורום אינו מחזיר כרגע את רשימת המצביעים.";list.append(empty);return;}users.forEach(u=>{const row=document.createElement("div");row.className="voter-row";row.append(createAvatar(u,"small"));const name=document.createElement("strong");name.textContent=userName(u)||"משתמש";row.append(name);list.append(row);});}catch(e){list.textContent="לא ניתן לטעון מצביעים: "+e.message;}}
+  async function castVote(pid,kind,wasVoted,fallback){if(!state.loggedInUser){$("login-dialog").showModal();return;}const label=kind==="up"?"לייק":"דיסלייק";if(!await askForumConfirmation("אישור "+label,"האם אתה בטוח שברצונך לתת "+label+"?"))return;try{await writeJson("/api/v3/posts/"+encodeURIComponent(pid)+"/vote","PUT",{delta:wasVoted?0:kind==="up"?1:-1});await loadTopic(fallback);}catch(e){showStatus("לא ניתן לעדכן הצבעה: "+e.message,true);}}
 
   function renderTopic(data, fallback) {
     const topic = data && data.topic ? data.topic : data || {};
@@ -2478,8 +2498,9 @@
       const voteCounts=document.createElement("div");voteCounts.className="post-vote-counts";
       const upRaw=post.upvotes??post.upVotes??(post.voteCounts&&post.voteCounts.up)??(post.votes&&typeof post.votes==="object"?post.votes.up:undefined);
       const downRaw=post.downvotes??post.downVotes??(post.voteCounts&&post.voteCounts.down)??(post.votes&&typeof post.votes==="object"?post.votes.down:undefined);
-      if(upRaw!==undefined&&Number.isFinite(Number(upRaw))){const x=document.createElement("span");x.className="post-like-count";x.textContent="👍 "+Math.max(0,Number(upRaw)).toLocaleString("he-IL");x.title="הצבעות בעד";voteCounts.append(x);}
-      if(downRaw!==undefined&&Number.isFinite(Number(downRaw))){const x=document.createElement("span");x.className="post-dislike-count";x.textContent="👎 "+Math.max(0,Number(downRaw)).toLocaleString("he-IL");x.title="הצבעות נגד";voteCounts.append(x);}
+      const canUp=!!(state.loggedInUser&&topic.privileges&&topic.privileges["posts:upvote"]&&!post.deleted),canDown=!!(state.loggedInUser&&topic.privileges&&topic.privileges["posts:downvote"]&&!post.deleted);
+      if(upRaw!==undefined||canUp){const b=document.createElement("button");b.type="button";b.className="post-like-count vote-count-button";b.textContent="👍 "+(upRaw===undefined?"":Math.max(0,Number(upRaw)).toLocaleString("he-IL"));b.title="לייקים";b.addEventListener("click",()=>canUp?castVote(post.pid,"up",!!post.upvoted,fallback):showVoters(post.pid,"up",post,false));voteCounts.append(b);}
+      if(downRaw!==undefined||canDown){const b=document.createElement("button");b.type="button";b.className="post-dislike-count vote-count-button";b.textContent="👎 "+(downRaw===undefined?"":Math.max(0,Number(downRaw)).toLocaleString("he-IL"));b.title="דיסלייקים";b.addEventListener("click",()=>canDown?castVote(post.pid,"down",!!post.downvoted,fallback):showVoters(post.pid,"down",post,!!(topic.privileges&&topic.privileges.isAdminOrMod)));voteCounts.append(b);}
       if(voteCounts.childElementCount)postMeta.append(voteCounts);
       const body = document.createElement("div");
       body.className = "post-body";
@@ -2588,32 +2609,7 @@
           });
           postActions.append(bookmarkButton);
         }
-        if (privileges["posts:upvote"] && !post.deleted) {
-          const upvoteButton = makeButton(post.upvoted ? "בטל הצבעה" : "הצבע בעד", "secondary-button post-action-button" + (post.upvoted ? " post-action-active" : ""), async () => {
-            upvoteButton.disabled = true;
-            try {
-              await writeJson("/api/v3/posts/" + encodeURIComponent(pid) + "/vote", "PUT", { delta: post.upvoted ? 0 : 1 });
-              await loadTopic(fallback);
-            } catch (error) {
-              upvoteButton.disabled = false;
-              showStatus("לא ניתן לעדכן את ההצבעה: " + error.message, true);
-            }
-          });
-          postActions.append(upvoteButton);
-        }
-        if (privileges["posts:downvote"] && !post.deleted) {
-          const downvoteButton = makeButton(post.downvoted ? "בטל הצבעה שלילית" : "הצבע נגד", "secondary-button post-action-button" + (post.downvoted ? " post-action-active" : ""), async () => {
-            downvoteButton.disabled = true;
-            try {
-              await writeJson("/api/v3/posts/" + encodeURIComponent(pid) + "/vote", "PUT", { delta: post.downvoted ? 0 : -1 });
-              await loadTopic(fallback);
-            } catch (error) {
-              downvoteButton.disabled = false;
-              showStatus("לא ניתן לעדכן את ההצבעה: " + error.message, true);
-            }
-          });
-          postActions.append(downvoteButton);
-        }
+        // הצבעה מתבצעת בלחיצה על מוני הלייק/דיסלייק שבהודעה.
         const canEditPost = (privileges["posts:edit"] && postUid === currentUid) || privileges.isAdminOrMod === true;
         const canDeletePost = (privileges["posts:delete"] && postUid === currentUid) || privileges.isAdminOrMod === true;
         if (canEditPost && !post.deleted) {
@@ -2945,15 +2941,11 @@
         button.textContent = "כניסה";
       }
     });
-    $("search-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      if (state.view === "users") loadUsers($("search-input").value.trim(), state.currentUserSection);
-      else searchForum($("search-input").value);
-    });
+    if($("sidebar-search-open"))$("sidebar-search-open").addEventListener("click",openSearchDialog);
+    document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();openSearchDialog();}});
     document.addEventListener("keydown", event => {
       const typing = event.target && event.target.matches && event.target.matches("input,textarea,select,[contenteditable='true']");
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") { event.preventDefault(); $("search-input").focus(); $("search-input").select(); }
-      else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r" && !typing) { event.preventDefault(); refreshCurrent(); }
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r" && !typing) { event.preventDefault(); refreshCurrent(); }
       else if (event.altKey && event.key === "ArrowLeft") { event.preventDefault(); history.back(); }
       else if (event.altKey && event.key === "ArrowRight") { event.preventDefault(); history.forward(); }
       else if (event.key === "Escape" && !typing) document.querySelectorAll(".emoji-picker").forEach(node => node.remove());
