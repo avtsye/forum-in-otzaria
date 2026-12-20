@@ -42,7 +42,8 @@
     hoverUserCache: new Map(),
     postGroupRequests: new Map(),
     hoverHideTimer: null,
-    hoverAnchor: null
+    hoverAnchor: null,
+    statusTimer: null
   };
 
   function localDayKey(date = new Date()) {
@@ -181,9 +182,18 @@
 
   function showStatus(message, isError = false) {
     const element = $("status-message");
-    element.textContent = message;
+    if (!element) return;
+    if (state.statusTimer) { clearTimeout(state.statusTimer); state.statusTimer = null; }
+    element.textContent = safeText(message);
     element.dataset.error = isError ? "true" : "false";
     element.hidden = !message;
+    if (message) {
+      state.statusTimer = setTimeout(() => {
+        element.hidden = true;
+        element.textContent = "";
+        state.statusTimer = null;
+      }, 10000);
+    }
   }
 
   function pushForumHistory(path) {
@@ -552,11 +562,44 @@
   }
 
   function avatarUrl(user){if(!user||typeof user!=="object")return"";let c=user.picture||user.avatar||user.uploadedpicture||user.profileImage||user.profileimage||user.userImage||user.gravatar||"";if(c&&typeof c==="object")c=c.url||c.src||c.path||c.href||"";return typeof c==="string"&&c.trim()?safeMediaUrl(c.trim()):"";}
-  function userGroupEntries(user){if(!user||typeof user!=="object")return[];const raw=Array.isArray(user.groups)?user.groups:Array.isArray(user.groupNames)?user.groupNames:[];const entries=raw.map(g=>typeof g==="string"?{name:g}:g&&typeof g==="object"?g:null).filter(Boolean).map(g=>({name:safeText(g.displayName||g.name||g.slug||"").trim(),bg:safeText(g.labelColor||g.labelcolor||g.color||""),fg:safeText(g.textColor||g.textcolor||"")})).filter(g=>g.name);if(user.groupTitle)entries.unshift({name:safeText(user.groupTitle),bg:safeText(user.groupLabelColor||""),fg:safeText(user.groupTextColor||"")});return entries.slice(0,6);}
+  function userGroupEntries(user){
+    if(!user||typeof user!=="object")return[];
+    const raw=Array.isArray(user.groups)?user.groups:Array.isArray(user.groupNames)?user.groupNames:[];
+    const entries=raw.map(g=>typeof g==="string"?{name:g,slug:g}:g&&typeof g==="object"?g:null).filter(Boolean).map(g=>({
+      name:safeText(g.displayName||g.name||g.slug||"").trim(),
+      slug:safeText(g.slug||g.nameEncoded||g.name||"").trim(),
+      bg:safeText(g.labelColor||g.labelcolor||g.color||""),
+      fg:safeText(g.textColor||g.textcolor||"")
+    })).filter(g=>g.name);
+    if(user.groupTitle)entries.unshift({name:safeText(user.groupTitle),slug:safeText(user.groupTitle),bg:safeText(user.groupLabelColor||""),fg:safeText(user.groupTextColor||"")});
+    return entries.slice(0,6);
+  }
   function userGroupNames(user){return userGroupEntries(user).map(g=>g.name);}
   function safeGroupColor(v){return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%]+\)|hsla?\([\d\s.,%deg]+\))$/i.test(String(v||"").trim())?String(v).trim():"";}
   function appendUserGroups(container,user){const groups=userGroupEntries(user);if(!groups.length)return;const old=container.querySelector(".post-user-groups");if(old)old.remove();const wrap=document.createElement("span");wrap.className="post-user-groups";wrap.setAttribute("aria-label","קבוצות המשתמש");groups.forEach(g=>{const chip=document.createElement("span");chip.className="post-user-group";chip.textContent=g.name;const bg=safeGroupColor(g.bg),fg=safeGroupColor(g.fg);if(bg){chip.style.backgroundColor=bg;chip.style.borderColor=bg;}if(fg)chip.style.color=fg;wrap.append(chip);});container.append(wrap);}
-  async function hydratePostUserGroups(container,user){if(userGroupNames(user).length){appendUserGroups(container,user);return;}const slug=safeText(user&&(user.userslug||user.username));if(!slug)return;let pending=state.postGroupRequests.get(slug);if(!pending){pending=requestJson("/api/user/"+encodeURIComponent(slug)).then(d=>d.user||d).catch(()=>null);state.postGroupRequests.set(slug,pending);}const full=await pending;if(full&&container.isConnected)appendUserGroups(container,full);}
+  async function hydratePostUserGroups(container,user){
+    if(!user||!container)return;
+    let full=user;
+    const userSlug=safeText(user.userslug||user.username);
+    if(!userGroupEntries(user).length&&userSlug){
+      let pending=state.postGroupRequests.get(userSlug);
+      if(!pending){pending=requestJson("/api/user/"+encodeURIComponent(userSlug)).then(d=>d.user||d).catch(()=>null);state.postGroupRequests.set(userSlug,pending);}
+      full=await pending||user;
+    }
+    const entries=userGroupEntries(full);
+    const enriched=await Promise.all(entries.map(async group=>{
+      if((safeGroupColor(group.bg)&&safeGroupColor(group.fg))||!group.slug)return group;
+      try{
+        const data=await requestJson("/api/groups/"+encodeURIComponent(group.slug));
+        const meta=data.group||data;
+        return {...group,bg:group.bg||safeText(meta.labelColor||meta.labelcolor||meta.color||""),fg:group.fg||safeText(meta.textColor||meta.textcolor||"")};
+      }catch(_){return group;}
+    }));
+    if(container.isConnected&&enriched.length){
+      const displayUser={...full,groups:enriched};
+      appendUserGroups(container,displayUser);
+    }
+  }
   function appendPostAttachments(container,post){const files=[post&&post.attachments,post&&post.files,post&&post.images].flatMap(v=>Array.isArray(v)?v:[]);if(!files.length)return;const gallery=document.createElement("div");gallery.className="post-attachment-gallery";const seen=new Set();files.forEach(file=>{const raw=typeof file==="string"?file:file&&(file.url||file.src||file.path||file.href),src=safeMediaUrl(raw);if(!src||seen.has(src))return;seen.add(src);const link=document.createElement("a");link.href=src;link.target="_blank";link.rel="noopener noreferrer";link.className="post-attachment-link";link.title=file&&file.name?safeText(file.name):"פתיחת קובץ מצורף";if(/\.(?:png|jpe?g|gif|webp|avif)(?:\?|$)/i.test(src)){const img=document.createElement("img");img.src=src;img.alt=file&&file.name?safeText(file.name):"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";link.append(img);}else{const label=document.createElement("span");label.textContent=file&&file.name?safeText(file.name):"קובץ מצורף";link.append(label);}gallery.append(link);});if(gallery.childElementCount)container.append(gallery);}
 
   function safeMediaUrl(value) {
@@ -581,7 +624,7 @@
       code.push("<code>" + body + "</code>");
       return token;
     });
-    text = text.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)(?:\s+[^)]*)?\)/g, '<img alt="$1" src="$2">');
+    text = text.replace(/!\[([^\]]*)\]\(([^\s)]+)(?:\s+"[^"]*")?\)/g, '<img alt="$1" src="$2">');
     text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+"[^"]*")?\)/g, '<a href="$2">$1</a>');
     text = text.replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi,(_,body)=>'<details class="forum-spoiler"><summary>הצג תוכן מוסתר</summary><div class="forum-spoiler-content">'+markdownInline(body)+'</div></details>');
     text = text.replace(/\*\*(.+?)\*\*|__(.+?)__/g, "<strong>$1$2</strong>");
@@ -686,7 +729,14 @@
         Array.from(node.childNodes || []).forEach(child => fragment.append(copyNode(child)));
         return fragment;
       }
-      if(node.tagName==="IMG"){const src=safeMediaUrl(node.getAttribute("src")||node.getAttribute("data-src")||node.getAttribute("data-original")||node.getAttribute("data-lazy-src"));if(!src)return document.createTextNode(node.getAttribute("alt")||"");const img=document.createElement("img");img.src=src;img.alt=node.getAttribute("alt")||"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";img.className="forum-inline-image";return img;}
+      if(node.tagName==="IMG"){
+        const candidates=["src","data-src","data-original","data-lazy-src","data-url"].map(key=>node.getAttribute(key)).filter(Boolean);
+        const src=candidates.map(safeMediaUrl).find(Boolean)||"";
+        if(!src)return document.createTextNode(node.getAttribute("alt")||"");
+        const img=document.createElement("img");img.src=src;img.alt=node.getAttribute("alt")||"תמונה שצורפה להודעה";img.loading="lazy";img.decoding="async";img.referrerPolicy="strict-origin-when-cross-origin";img.className="forum-inline-image";
+        img.addEventListener("error",()=>{const fallback=document.createElement("span");fallback.className="forum-image-fallback";fallback.textContent="לא ניתן לטעון את התמונה";if(img.parentNode)img.replaceWith(fallback);},{once:true});
+        return img;
+      }
       const isSpoiler=node.nodeType===Node.ELEMENT_NODE&&/(^|\s)(spoiler|post-spoiler|forum-spoiler)(\s|$)/i.test(node.getAttribute("class")||"");
       const element=document.createElement(isSpoiler?"details":node.tagName.toLowerCase());
       if(isSpoiler){element.className="forum-spoiler";const summary=document.createElement("summary");summary.textContent="הצג תוכן מוסתר";element.append(summary);const inner=document.createElement("div");inner.className="forum-spoiler-content";Array.from(node.childNodes||[]).forEach(child=>inner.append(copyNode(child)));element.append(inner);return element;}
@@ -2968,19 +3018,20 @@
     if(!button||!name||!caption||!avatar)return;
     const user=state.loggedInUser;
     name.textContent=user?userName(user):"אורח";
-    caption.textContent=user?(user.status==="online"?"מחובר":user.status==="away"?"לא נמצא":user.status==="dnd"?"נא לא להפריע":user.status==="invisible"?"מוסתר":"החשבון שלי"):"כניסה לחשבון";
+    caption.textContent=user?"החשבון שלי":"כניסה לחשבון";
     avatar.replaceChildren();
     const src=user?avatarUrl(user):"";
     if(src){const img=document.createElement("img");img.src=src;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";img.addEventListener("error",()=>{avatar.textContent=(userName(user)||"א").charAt(0);},{once:true});avatar.append(img);}
     else avatar.textContent=(user?userName(user):"א").trim().charAt(0)||"א";
     avatar.classList.toggle("avatar-fallback",!src);
     button.title=user?"פתיחת תפריט החשבון":"כניסה לחשבון הפורום";
-    document.querySelectorAll("[data-user-status]").forEach(b=>b.classList.toggle("selected",Boolean(user&&b.dataset.userStatus===user.status)));
+
   }
 
   function closeProfileMenu() {
     const menu=$("profile-dropdown"),button=$("sidebar-profile-button");
-    if(menu)menu.hidden=true;
+    if(menu){menu.hidden=true;menu.querySelectorAll("[data-user-status]").forEach(b=>b.remove());}
+    if(menu){const statusTitle=menu.querySelector(".profile-status-title");if(statusTitle)statusTitle.remove();}
     if(button)button.setAttribute("aria-expanded","false");
   }
 
@@ -2993,10 +3044,6 @@
   }
 
   async function setForumPresence(status) {
-    if(!state.loggedInUser){$("login-dialog").showModal();return;}
-    const labels={online:"מחובר",away:"לא נמצא",dnd:"נא לא להפריע",invisible:"מוסתר"};
-    if(!Object.prototype.hasOwnProperty.call(labels,status))return;
-    showStatus("בחירת הסטטוס «"+labels[status]+"» נשמרת כרגע כתצוגה בלבד. NodeBB מעדכן סטטוס דרך חיבור Socket.IO בזמן אמת, וממשק הרשת של התוסף הנוכחי מספק בקשות HTTP בלבד; לכן לא נשלחה בקשה לא נתמכת ולא הוצג כאילו הסטטוס השתנה.",true);
     closeProfileMenu();
   }
 
@@ -3092,7 +3139,17 @@
       openNotificationTarget(anchor.href);
     });
     $("settings-button").addEventListener("click",openSettings);
-    if($("sidebar-collapse-button"))$("sidebar-collapse-button").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-collapse-button").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-collapse-button").title=collapsed?"הרחבת שני סרגלי הצד":"כיווץ שני סרגלי הצד";$("sidebar-collapse-button").querySelector(".sidebar-label").textContent=collapsed?"הרחבת סרגלים":"כיווץ סרגלים";});
+    const collapsedKey="otzaria-forum-sidebars-collapsed:v1";
+    const setSidebarsCollapsed=(collapsed)=>{
+      const layout=$("forum-layout");if(!layout)return;
+      layout.classList.toggle("sidebars-collapsed",Boolean(collapsed));
+      const button=$("sidebar-collapse-button");
+      if(button){button.setAttribute("aria-expanded",collapsed?"false":"true");button.title=collapsed?"הרחבת שני סרגלי הצד":"כיווץ שני סרגלי הצד";const label=button.querySelector(".sidebar-label");if(label)label.textContent=collapsed?"הרחבת סרגלים":"כיווץ סרגלים";}
+      try{localStorage.setItem(collapsedKey,collapsed?"1":"0");}catch(_){}
+    };
+    let savedCollapsed=false;try{savedCollapsed=localStorage.getItem(collapsedKey)==="1";}catch(_){}
+    setSidebarsCollapsed(savedCollapsed);
+    if($("sidebar-collapse-button"))$("sidebar-collapse-button").addEventListener("click",()=>setSidebarsCollapsed(!$("forum-layout").classList.contains("sidebars-collapsed")));
     if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const opened=layout.classList.toggle("sidebars-open-mobile");$("sidebar-toggle").setAttribute("aria-expanded",opened?"true":"false");$("sidebar-toggle").title=opened?"הסתרת סרגלי הצד":"הצגת סרגלי הצד";});
     document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="terms")loadForumTerms();else if(v==="unsolved")loadUnsolved();else if(v==="drafts")renderDrafts();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")openSidebarPreview("notifications");else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
@@ -3129,7 +3186,7 @@
     if($("profile-edit-button"))$("profile-edit-button").addEventListener("click",()=>openProfileRoute("/edit"));
     if($("profile-settings-button"))$("profile-settings-button").addEventListener("click",()=>openProfileRoute("/settings"));
     if($("profile-logout-button"))$("profile-logout-button").addEventListener("click",()=>{closeProfileMenu();logoutFromForum();});
-    document.querySelectorAll("[data-user-status]").forEach(b=>b.addEventListener("click",()=>setForumPresence(b.dataset.userStatus)));
+    document.querySelectorAll("[data-user-status]").forEach(b=>b.remove());
     document.addEventListener("click",event=>{if(!event.target.closest(".profile-menu-wrap"))closeProfileMenu();});
     document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();openSearchDialog();}});
     document.addEventListener("keydown", event => {
@@ -3139,6 +3196,7 @@
       else if (event.altKey && event.key === "ArrowRight") { event.preventDefault(); history.forward(); }
       else if (event.key === "Escape" && !typing) document.querySelectorAll(".emoji-picker").forEach(node => node.remove());
     });
+    if($("reset-usage-button"))$("reset-usage-button").addEventListener("click",async()=>{state.dayKey=localDayKey();state.usedMs=0;await persist();renderUsage();state.lastTick=activeNow()?Date.now():null;showStatus("מונה זמן השימוש היומי אופס.");});
     $("settings-form").addEventListener("submit", async (event) => {
       if (event.submitter && event.submitter.value === "cancel") return;
       event.preventDefault();
