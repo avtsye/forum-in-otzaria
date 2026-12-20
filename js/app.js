@@ -424,6 +424,7 @@
       button.classList.remove("account-signed-in");
       if ($("logout-button")) $("logout-button").hidden = true;
     }
+    updateSidebarProfile();
   }
 
   let sessionSaveQueue = Promise.resolve();
@@ -1946,6 +1947,9 @@
         (v === "popular" && state.view === "popular") ||
         (v === "tags" && (state.view === "tags" || state.view === "tag")) ||
         (v === "guides" && state.view === "guides") ||
+        (v === "terms" && state.view === "terms") ||
+        (v === "unsolved" && state.view === "unsolved") ||
+        (v === "drafts" && state.view === "drafts") ||
         (v === "users" && (state.view === "users" || state.view === "user" || state.view === "user-activity")) ||
         (v === "groups" && state.view === "groups") ||
         (v === "notifications" && state.view === "notifications") ||
@@ -2955,6 +2959,133 @@
     document.addEventListener("pointerover",event=>{if(event.target&&event.target.closest&&event.target.closest("#forum-user-hover-card")&&state.hoverHideTimer)clearTimeout(state.hoverHideTimer);});
     document.addEventListener("pointerout",event=>{if(event.target&&event.target.closest&&event.target.closest("#forum-user-hover-card"))hideUserHoverCard();});
   }
+
+  function updateSidebarProfile() {
+    const button=$("sidebar-profile-button"),name=$("sidebar-profile-name"),caption=$("sidebar-profile-caption"),avatar=$("sidebar-profile-avatar");
+    if(!button||!name||!caption||!avatar)return;
+    const user=state.loggedInUser;
+    name.textContent=user?userName(user):"אורח";
+    caption.textContent=user?(user.status==="online"?"מחובר":user.status==="away"?"לא נמצא":user.status==="dnd"?"נא לא להפריע":user.status==="invisible"?"מוסתר":"החשבון שלי"):"כניסה לחשבון";
+    avatar.replaceChildren();
+    const src=user?avatarUrl(user):"";
+    if(src){const img=document.createElement("img");img.src=src;img.alt="";img.loading="lazy";img.referrerPolicy="no-referrer";img.addEventListener("error",()=>{avatar.textContent=(userName(user)||"א").charAt(0);},{once:true});avatar.append(img);}
+    else avatar.textContent=(user?userName(user):"א").trim().charAt(0)||"א";
+    avatar.classList.toggle("avatar-fallback",!src);
+    button.title=user?"פתיחת תפריט החשבון":"כניסה לחשבון הפורום";
+    document.querySelectorAll("[data-user-status]").forEach(b=>b.classList.toggle("selected",Boolean(user&&b.dataset.userStatus===user.status)));
+  }
+
+  function closeProfileMenu() {
+    const menu=$("profile-dropdown"),button=$("sidebar-profile-button");
+    if(menu)menu.hidden=true;
+    if(button)button.setAttribute("aria-expanded","false");
+  }
+
+  function openProfileRoute(suffix) {
+    if(!state.loggedInUser){$("login-dialog").showModal();return;}
+    const slug=state.loggedInUser.userslug||state.loggedInUser.username;
+    if(!slug)return;
+    closeProfileMenu();
+    openNotificationTarget(FORUM_BASE_URL+"/user/"+encodeURIComponent(slug)+(suffix||""));
+  }
+
+  async function setForumPresence(status) {
+    if(!state.loggedInUser){$("login-dialog").showModal();return;}
+    const allowed=["online","away","dnd","invisible"];
+    if(!allowed.includes(status))return;
+    try{
+      const uid=state.loggedInUser.uid;
+      if(!uid)throw new Error("שרת הפורום לא מסר מזהה משתמש.");
+      await writeJson("/api/v3/users/"+encodeURIComponent(uid)+"/status","PUT",{status});
+      state.loggedInUser.status=status;
+      updateSidebarProfile();
+      showStatus("הסטטוס עודכן.",false);
+    }catch(error){
+      showStatus("לא ניתן לעדכן את הסטטוס דרך ממשק הפורום: "+error.message,true);
+    }
+    closeProfileMenu();
+  }
+
+  function renderDrafts() {
+    state.view="drafts";updateTabs();showStatus("");
+    const container=document.createElement("div");
+    container.append(sectionHeading("טיוטות","טיוטות שנשמרו אוטומטית במכשיר זה."));
+    const list=document.createElement("div");list.className="drafts-list";
+    const prefix="otzaria-forum-draft:",items=[];
+    try{
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);if(!key||!key.startsWith(prefix))continue;
+        const value=localStorage.getItem(key)||"";if(!value.trim())continue;
+        items.push({key,value});
+      }
+    }catch(_){}
+    items.sort((a,b)=>a.key.localeCompare(b.key));
+    if(!items.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="אין כרגע טיוטות שמורות.";list.append(empty);}
+    items.forEach((item,index)=>{
+      const card=document.createElement("article");card.className="draft-card";
+      const title=document.createElement("strong");title.textContent="טיוטה "+(index+1);
+      const preview=document.createElement("p");preview.textContent=item.value.slice(0,220)+(item.value.length>220?"…":"");
+      const actions=document.createElement("div");actions.className="draft-actions";
+      const edit=makeButton("צפייה ועריכה","secondary-button",()=>{
+        const dialog=document.createElement("dialog");dialog.className="draft-edit-dialog";
+        const form=document.createElement("form");form.method="dialog";
+        const heading=document.createElement("h2");heading.textContent="עריכת טיוטה";
+        const area=document.createElement("textarea");area.value=item.value;area.rows=12;
+        const row=document.createElement("div");row.className="draft-actions";
+        const save=makeButton("שמירת שינויים","primary-button",()=>{try{localStorage.setItem(item.key,area.value);dialog.close();dialog.remove();renderDrafts();}catch(_){showStatus("לא ניתן לשמור את הטיוטה.",true);}});
+        const cancel=makeButton("סגירה","secondary-button",()=>{dialog.close();dialog.remove();});
+        row.append(save,cancel);form.append(heading,area,row);dialog.append(form);document.body.append(dialog);dialog.showModal();
+      });
+      const remove=makeButton("מחיקה","secondary-button",()=>{try{localStorage.removeItem(item.key);renderDrafts();}catch(_){showStatus("לא ניתן למחוק את הטיוטה.",true);}});
+      actions.append(edit,remove);card.append(title,preview,actions);list.append(card);
+    });
+    container.append(list);$("forum-content").replaceChildren(container);
+    const count=$("sidebar-drafts-count");if(count){count.textContent=String(items.length);count.hidden=!items.length;}
+  }
+
+  async function loadForumTerms() {
+    pushForumHistory("/terms");state.view="terms";updateTabs();showStatus("");setLoading("טוען את חוקי הפורום…");
+    const request=++state.requestId;
+    try{
+      const response=await requestRaw("/terms",{headers:{"Accept":"text/html,application/xhtml+xml"}});
+      if(!response.ok)throw new Error("שרת הפורום החזיר שגיאת HTTP "+response.status);
+      if(request!==state.requestId)return;
+      const parsed=new DOMParser().parseFromString(response.text,"text/html");
+      const source=parsed.querySelector("main")||parsed.querySelector("#content")||parsed.querySelector(".container")||parsed.body;
+      const safe=document.createElement("div");safe.className="terms-document";
+      const allowed=new Set(["H1","H2","H3","H4","H5","H6","P","UL","OL","LI","STRONG","B","EM","I","U","HR","BR","BLOCKQUOTE","CODE","PRE","A","DIV","SPAN"]);
+      const copy=(from,to)=>{
+        Array.from(from.childNodes).forEach(node=>{
+          if(node.nodeType===Node.TEXT_NODE){to.append(document.createTextNode(node.nodeValue||""));return;}
+          if(node.nodeType!==Node.ELEMENT_NODE)return;
+          const tag=node.tagName;
+          if(["SCRIPT","STYLE","IFRAME","OBJECT","FORM","BUTTON","INPUT","SVG"].includes(tag))return;
+          const next=allowed.has(tag)?document.createElement(tag.toLowerCase()):document.createDocumentFragment();
+          if(tag==="A"&&node.getAttribute("href")){
+            try{const u=new URL(node.getAttribute("href"),"https://otzaria.org");if(u.protocol==="https:"){next.setAttribute("href",u.href);next.setAttribute("rel","noopener noreferrer");}}
+            catch(_){}
+          }
+          copy(node,next);to.append(next);
+        });
+      };
+      copy(source,safe);
+      if(!safe.textContent.trim())throw new Error("לא נמצא תוכן חוקי הפורום בדף שהתקבל.");
+      const container=document.createElement("div");container.append(sectionHeading("חוקי הפורום","תוכן חוקי הפורום נטען לתוך התוסף; אין מעבר לאתר החיצוני."),safe);
+      $("forum-content").replaceChildren(container);
+      $("connection-label").textContent="חוקי הפורום המקוריים";
+    }catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון את חוקי הפורום: "+error.message,true);renderRetry("לא ניתן להציג כרגע את חוקי הפורום בתוך התוסף.");}
+  }
+
+  async function loadUnsolved() {
+    pushForumHistory("/unsolved");state.view="unsolved";updateTabs();showStatus("");setLoading("טוען דיונים שלא נפתרו…");
+    const request=++state.requestId;
+    try{
+      const data=await requestJson("/api/unsolved");
+      if(request!==state.requestId)return;
+      state.lastData=data;renderTopics(normalizeTopics(data),"דיונים שלא נפתרו");
+    }catch(error){if(request!==state.requestId)return;showStatus("לא ניתן לטעון דיונים שלא נפתרו: "+error.message,true);renderRetry("רשימת הדיונים שלא נפתרו אינה זמינה כרגע.");}
+  }
+
   function wireUi() {
     wireUserHoverCard();
     // Keep every same-forum link inside this plugin instead of handing it to the
@@ -2967,15 +3098,15 @@
       openNotificationTarget(anchor.href);
     });
     $("settings-button").addEventListener("click",openSettings);
-    if($("sidebar-toggle"))$("sidebar-toggle").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const mobile=window.matchMedia&&window.matchMedia("(max-width: 620px)").matches;if(mobile){const opened=layout.classList.toggle("sidebars-open-mobile");$("sidebar-toggle").setAttribute("aria-expanded",opened?"true":"false");$("sidebar-toggle").title=opened?"סגירת סרגל הניווט":"הצגת סרגל הניווט";}else{const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-toggle").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-toggle").title=collapsed?"הצגת סרגלי הצד":"כיווץ סרגלי הצד";}});
-    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")openSidebarPreview("notifications");else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");else if(v==="account"){if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();}}));
+    if($("sidebar-collapse-button"))$("sidebar-collapse-button").addEventListener("click",()=>{const layout=$("forum-layout");if(!layout)return;const collapsed=layout.classList.toggle("sidebars-collapsed");$("sidebar-collapse-button").setAttribute("aria-expanded",collapsed?"false":"true");$("sidebar-collapse-button").title=collapsed?"הרחבת שני סרגלי הצד":"כיווץ שני סרגלי הצד";$("sidebar-collapse-button").querySelector(".sidebar-label").textContent=collapsed?"הרחבת סרגלים":"כיווץ סרגלים";});
+    document.querySelectorAll("[data-forum-view]").forEach(button=>button.addEventListener("click",()=>{const v=button.dataset.forumView;if(v==="categories")loadCategories();else if(v==="terms")loadForumTerms();else if(v==="unsolved")loadUnsolved();else if(v==="drafts")renderDrafts();else if(v==="unread")loadUnread();else if(v==="recent")loadRecent();else if(v==="popular")loadPopular();else if(v==="tags")loadTags();else if(v==="groups")loadGroups();else if(v==="users")loadUsers();else if(v==="notifications")openSidebarPreview("notifications");else if(v==="chats")openSidebarPreview("chats");else if(v==="guides")loadCategory(13,"guides","מדריכים");}));
     if ($("theme-button")) $("theme-button").addEventListener("click", toggleThemeMode);
     if ($("back-button")) $("back-button").addEventListener("click", () => history.back());
     if ($("forward-button")) $("forward-button").addEventListener("click", () => history.forward());
     $("blocked-settings").addEventListener("click", openSettings);
     $("refresh-button").addEventListener("click", refreshCurrent);
     // The former horizontal tab strip was removed; the sidebars are the sole navigation.
-    $("logout-button").addEventListener("click", logoutFromForum);
+    if($("logout-button"))$("logout-button").addEventListener("click", logoutFromForum);
     $("account-button").addEventListener("click", () => {
       if (state.loggedInUser) {
         const slug = state.loggedInUser.userslug || state.loggedInUser.username;
@@ -2997,6 +3128,14 @@
       }
     });
     if($("sidebar-search-open"))$("sidebar-search-open").addEventListener("click",openSearchDialog);
+    if($("sidebar-profile-button"))$("sidebar-profile-button").addEventListener("click",()=>{const menu=$("profile-dropdown"),open=menu.hidden;menu.hidden=!open;$("sidebar-profile-button").setAttribute("aria-expanded",open?"true":"false");});
+    if($("profile-open-button"))$("profile-open-button").addEventListener("click",()=>{closeProfileMenu();if(state.loggedInUser)loadUserProfile(state.loggedInUser.userslug||state.loggedInUser.username);else $("login-dialog").showModal();});
+    if($("profile-favorites-button"))$("profile-favorites-button").addEventListener("click",()=>openProfileRoute("/bookmarks"));
+    if($("profile-edit-button"))$("profile-edit-button").addEventListener("click",()=>openProfileRoute("/edit"));
+    if($("profile-settings-button"))$("profile-settings-button").addEventListener("click",()=>openProfileRoute("/settings"));
+    if($("profile-logout-button"))$("profile-logout-button").addEventListener("click",()=>{closeProfileMenu();logoutFromForum();});
+    document.querySelectorAll("[data-user-status]").forEach(b=>b.addEventListener("click",()=>setForumPresence(b.dataset.userStatus)));
+    document.addEventListener("click",event=>{if(!event.target.closest(".profile-menu-wrap"))closeProfileMenu();});
     document.addEventListener("keydown",event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="k"){event.preventDefault();openSearchDialog();}});
     document.addEventListener("keydown", event => {
       const typing = event.target && event.target.matches && event.target.matches("input,textarea,select,[contenteditable='true']");
@@ -3056,6 +3195,7 @@
       return;
     }
     history.replaceState({...(history.state||{}),forumPath:state.loggedInUser?"/unread":"/",forumScrollTop:0},"",location.href);
+    updateSidebarProfile();
     if(state.loggedInUser){await refreshSidebarBadges();loadUnread();}else{loadCategories();}
   }
 
