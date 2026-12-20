@@ -3030,8 +3030,7 @@
 
   function closeProfileMenu() {
     const menu=$("profile-dropdown"),button=$("sidebar-profile-button");
-    if(menu){menu.hidden=true;menu.querySelectorAll("[data-user-status]").forEach(b=>b.remove());}
-    if(menu){const statusTitle=menu.querySelector(".profile-status-title");if(statusTitle)statusTitle.remove();}
+    if(menu)menu.hidden=true;
     if(button)button.setAttribute("aria-expanded","false");
   }
 
@@ -3041,10 +3040,6 @@
     if(!slug)return;
     closeProfileMenu();
     openNotificationTarget(FORUM_BASE_URL+"/user/"+encodeURIComponent(slug)+(suffix||""));
-  }
-
-  async function setForumPresence(status) {
-    closeProfileMenu();
   }
 
   function renderDrafts() {
