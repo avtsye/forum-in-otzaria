@@ -186,23 +186,17 @@
     if (state.historyApplying || !path) return;
     try {
       const content = $("forum-content");
-      history.replaceState({ ...(history.state || {}), forumScrollTop: content ? content.scrollTop : 0 }, "", location.href);
-      const token = "#forum=" + encodeURIComponent(path);
-      if (location.hash !== token) history.pushState({ forumPlugin: true, forumScrollTop: 0 }, "", token);
+      history.replaceState({...(history.state||{}),forumPath:history.state&&history.state.forumPath||(location.hash.startsWith("#forum=")?decodeURIComponent(location.hash.slice(7)):"/"),forumScrollTop:content?content.scrollTop:0},"",location.href);
+      const token="#forum="+encodeURIComponent(path);
+      if(location.hash!==token)history.pushState({forumPlugin:true,forumPath:path,forumScrollTop:0},"",token);
     } catch (error) { console.warn("[פורום אוצריא] history", error); }
   }
-  async function restoreForumHistory() {
-    const match = location.hash.match(/^#forum=(.*)$/); if (!match) return;
-    let path = ""; try { path = decodeURIComponent(match[1]); } catch (_) { return; }
-    state.historyApplying = true;
-    try {
-      if (path.startsWith("/chat/")) await openChatRoom(decodeURIComponent(path.slice(6)));
-      else if (path.startsWith("/search/")) await searchForum(decodeURIComponent(path.slice(8)));
-      else await openNotificationTarget(new URL(path, FORUM_BASE_URL).toString());
-    } finally {
-      requestAnimationFrame(() => { const content = $("forum-content"); if (content && history.state && Number.isFinite(Number(history.state.forumScrollTop))) content.scrollTop = Number(history.state.forumScrollTop); });
-      state.historyApplying = false;
-    }
+  async function restoreForumHistory(){
+    const match=location.hash.match(/^#forum=(.*)$/);let path=history.state&&history.state.forumPath;
+    if(!path&&match){try{path=decodeURIComponent(match[1]);}catch(_){path="/";}}if(!path)path="/";
+    state.historyApplying=true;
+    try{if(path.startsWith("/chat/"))await openChatRoom(decodeURIComponent(path.slice(6)));else if(path.startsWith("/search/"))await searchForum(decodeURIComponent(path.slice(8)));else await openNotificationTarget(new URL(path,FORUM_BASE_URL+"/").toString());}
+    finally{requestAnimationFrame(()=>{const c=$("forum-content");if(c&&history.state&&Number.isFinite(Number(history.state.forumScrollTop)))c.scrollTop=Number(history.state.forumScrollTop);});state.historyApplying=false;}
   }
   function toggleThemeMode() {
     const next = state.themeMode === "dark" ? "light" : state.themeMode === "light" ? "system" : "dark";
@@ -229,19 +223,11 @@
     return value === null || value === undefined ? "" : String(value);
   }
 
-  function formatForumDate(value, isoValue) {
-    let date = isoValue ? new Date(isoValue) : null;
-    if (!date || !Number.isFinite(date.getTime())) {
-      const numeric = Number(value);
-      if (!Number.isFinite(numeric) || numeric <= 0) return "";
-      date = new Date(numeric < 1000000000000 ? numeric * 1000 : numeric);
-    }
-    if (!Number.isFinite(date.getTime())) return "";
-    return new Intl.DateTimeFormat("he-IL", {
-      day: "2-digit", month: "2-digit", year: "numeric",
-      hour: "2-digit", minute: "2-digit"
-    }).format(date);
-  }
+  function toForumDate(value,isoValue){let date=isoValue?new Date(isoValue):null;if(!date||!Number.isFinite(date.getTime())){const n=Number(value);if(!Number.isFinite(n)||n<=0)return null;date=new Date(n<1e12?n*1000:n);}return Number.isFinite(date.getTime())?date:null;}
+  function formatForumDate(value,isoValue){const d=toForumDate(value,isoValue);return d?new Intl.DateTimeFormat("he-IL",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}).format(d):"";}
+  function formatHebrewDate(value,isoValue){const d=toForumDate(value,isoValue);return d?new Intl.DateTimeFormat("he-IL-u-ca-hebrew",{day:"numeric",month:"long",year:"numeric"}).format(d):"";}
+  function formatRelativeTime(value,isoValue){const d=toForumDate(value,isoValue);if(!d)return"";const sec=Math.round((d.getTime()-Date.now())/1000),units=[["year",31536000],["month",2592000],["week",604800],["day",86400],["hour",3600],["minute",60],["second",1]],[unit,size]=units.find(([,n])=>Math.abs(sec)>=n)||units[6];return new Intl.RelativeTimeFormat("he",{numeric:"auto"}).format(Math.round(sec/size),unit);}
+  function appendPostDate(container,value,isoValue){const d=toForumDate(value,isoValue);if(!d)return;const w=document.createElement("span");w.className="post-date-details";const a=document.createElement("time");a.className="post-date";a.dateTime=d.toISOString();a.textContent=formatForumDate(value,isoValue);a.title="תאריך ושעת פרסום";const h=document.createElement("span");h.className="post-hebrew-date";h.textContent=formatHebrewDate(value,isoValue);const r=document.createElement("span");r.className="post-relative-date";r.textContent=formatRelativeTime(value,isoValue);r.title=a.textContent+" · "+h.textContent;w.append(a,h,r);container.append(w);}
 
   function htmlToText(value) {
     const source = safeText(value);
@@ -742,10 +728,8 @@
   }
 
   function insertComposerFormat(textarea,before,after=before,placeholder="טקסט"){
-    const start=textarea.selectionStart??textarea.value.length,end=textarea.selectionEnd??start,selected=textarea.value.slice(start,end);
-    const replacement=before+(selected||placeholder)+after;textarea.setRangeText(replacement,start,end,"select");
-    const selectionStart=start+before.length;textarea.setSelectionRange(selectionStart,selectionStart+(selected||placeholder).length);
-    textarea.focus();textarea.dispatchEvent(new Event("input",{bubbles:true}));
+    const start=Number.isInteger(textarea.selectionStart)?textarea.selectionStart:textarea.value.length,end=Number.isInteger(textarea.selectionEnd)?textarea.selectionEnd:start,selected=textarea.value.slice(start,end),inserted=selected||placeholder;
+    textarea.setRangeText(before+inserted+after,start,end,"select");textarea.focus();textarea.setSelectionRange(start+before.length,start+before.length+inserted.length);textarea.dispatchEvent(new Event("input",{bubbles:true}));
   }
   function addComposerTools(form, textarea) {
     const draftContext = form.className || "composer";
@@ -769,7 +753,7 @@
       ["B","מודגש","**","**","טקסט"],["I","נטוי","*","*","טקסט"],["U","קו תחתון","<u>","</u>","טקסט"],["S","קו חוצה","~~","~~","טקסט"],
       ["H","כותרת","### ","","כותרת"],["❞","ציטוט","> ","","טקסט מצוטט"],["•","רשימה","- ","","פריט"],["1.","רשימה ממוספרת","1. ","","פריט"],
       ["↗","קישור","[","](https://)","טקסט הקישור"],["</>","קוד","`","`","קוד"]
-    ].forEach(([label,title,before,after,placeholder])=>{const button=makeButton(label,"composer-format-button",()=>insertComposerFormat(textarea,before,after,placeholder));button.title=title;button.setAttribute("aria-label",title);formattingToolbar.append(button);});
+    ].forEach(([label,title,before,after,placeholder])=>{const button=makeButton(label,"composer-format-button",()=>insertComposerFormat(textarea,before,after,placeholder));button.title=title;button.setAttribute("aria-label",title);button.addEventListener("mousedown",event=>event.preventDefault());formattingToolbar.append(button);});
     const emojiButton = makeButton("😀 אימוג׳י", "secondary-button", () => {
       let picker = tools.querySelector(".emoji-picker");
       if (picker) { picker.remove(); return; }
@@ -2269,6 +2253,7 @@
   function renderTopic(data, fallback) {
     const topic = data && data.topic ? data.topic : data || {};
     const container = document.createElement("div");
+    container.className="topic-view";
     const back = makeButton("חזרה לרשימה", "secondary-button back-button", () => {
       if (state.returnView === "categories") loadCategories();
       else if (state.returnView === "category" && state.currentCategory) loadCategory(state.currentCategory.cid, state.currentCategory.slug, state.currentCategory.name, state.currentCategory.sort);
@@ -2300,7 +2285,9 @@
       item.textContent = safeText(value);
       meta.append(item);
     });
-    header.append(heading, meta);
+    const topicTimestamp=topic.timestamp||topic.timestampISO||topic.createdAt||topic.createdAtISO;
+    if(topicTimestamp){const dateRow=document.createElement("div");dateRow.className="topic-date-details";appendPostDate(dateRow,topic.timestamp||topic.createdAt,topic.timestampISO||topic.createdAtISO);meta.append(dateRow);}
+    header.append(heading,meta);
     container.append(header);
     const topicControls = document.createElement("div");
     topicControls.className = "topic-controls";
@@ -2419,27 +2406,22 @@
       postMeta.className = "post-meta";
       const authorBlock = document.createElement("div");
       authorBlock.className = "post-author";
-      const author = document.createElement("span");
-      author.className="forum-user-link";author.textContent=userName(post.user)||"משתמש";
-      author.dataset.userSlug=safeText(post.user&&(post.user.userslug||post.user.username));
-      author.setAttribute("role","link");author.tabIndex=author.dataset.userSlug?0:-1;
+      const author=document.createElement("a");author.className="forum-user-link";author.textContent=userName(post.user)||"משתמש";
+      author.dataset.userSlug=safeText(post.user&&(post.user.userslug||post.user.username));if(author.dataset.userSlug)author.href=FORUM_BASE_URL+"/user/"+encodeURIComponent(author.dataset.userSlug);
       const authorInfo = document.createElement("div");
       authorInfo.className = "post-author-info";
       const index = document.createElement("span");
       index.textContent = post.index ? "תגובה " + post.index : "הודעה ראשונה";
       authorInfo.append(author, index);
-      const postDateText = formatForumDate(post.timestamp, post.timestampISO);
-      if (postDateText) {
-        const postDate = document.createElement("time");
-        postDate.className = "post-date";
-        const rawTimestamp = Number(post.timestamp);
-        postDate.dateTime = post.timestampISO || new Date(rawTimestamp < 1000000000000 ? rawTimestamp * 1000 : rawTimestamp).toISOString();
-        postDate.textContent = postDateText;
-        postDate.title = "תאריך ושעת פרסום ההודעה";
-        authorInfo.append(postDate);
-      }
+      appendPostDate(authorInfo,post.timestamp,post.timestampISO);
       authorBlock.append(createAvatar(post.user), authorInfo);
       postMeta.append(authorBlock);
+      const voteCounts=document.createElement("div");voteCounts.className="post-vote-counts";
+      const upRaw=post.upvotes??post.upVotes??(post.voteCounts&&post.voteCounts.up)??(post.votes&&typeof post.votes==="object"?post.votes.up:undefined);
+      const downRaw=post.downvotes??post.downVotes??(post.voteCounts&&post.voteCounts.down)??(post.votes&&typeof post.votes==="object"?post.votes.down:undefined);
+      if(upRaw!==undefined&&Number.isFinite(Number(upRaw))){const x=document.createElement("span");x.className="post-like-count";x.textContent="👍 "+Math.max(0,Number(upRaw)).toLocaleString("he-IL");x.title="הצבעות בעד";voteCounts.append(x);}
+      if(downRaw!==undefined&&Number.isFinite(Number(downRaw))){const x=document.createElement("span");x.className="post-dislike-count";x.textContent="👎 "+Math.max(0,Number(downRaw)).toLocaleString("he-IL");x.title="הצבעות נגד";voteCounts.append(x);}
+      if(voteCounts.childElementCount)postMeta.append(voteCounts);
       const body = document.createElement("div");
       body.className = "post-body";
       renderRichContent(body, post.content || post.rawContent || "");
@@ -2498,13 +2480,10 @@
               const replyMeta = document.createElement("div");
               replyMeta.className = "post-inline-reply-meta";
               replyMeta.append(createAvatar(reply.user, "small"));
-              const replyAuthor=document.createElement("span");replyAuthor.className="forum-user-link";replyAuthor.textContent=userName(reply.user)||"משתמש";
-              replyAuthor.dataset.userSlug=safeText(reply.user&&(reply.user.userslug||reply.user.username));
-              replyAuthor.setAttribute("role","link");replyAuthor.tabIndex=replyAuthor.dataset.userSlug?0:-1;
-              const replyDate = document.createElement("time");
-              const timestamp = Number(reply.timestamp);
-              replyDate.textContent = timestamp > 0 ? new Date(timestamp).toLocaleString("he-IL") : "";
-              replyMeta.append(replyAuthor, replyDate);
+              const replyAuthor=document.createElement("a");replyAuthor.className="forum-user-link";replyAuthor.textContent=userName(reply.user)||"משתמש";
+              replyAuthor.dataset.userSlug=safeText(reply.user&&(reply.user.userslug||reply.user.username));if(replyAuthor.dataset.userSlug)replyAuthor.href=FORUM_BASE_URL+"/user/"+encodeURIComponent(replyAuthor.dataset.userSlug);
+              replyMeta.append(replyAuthor);
+              appendPostDate(replyMeta,reply.timestamp,reply.timestampISO);
               const replyBody = document.createElement("div");
               replyBody.className = "post-body";
               renderRichContent(replyBody, reply.content || reply.sourceContent || "");
@@ -2743,12 +2722,13 @@
     const bookmarkIndex = typeof topic.bookmark === "number" ? topic.bookmark : 0;
     const requestedIndex = Number(data && data.postIndex || topic.postIndex || fallbackIndex ||
       bookmarkIndex || topic.unreadIndex || topic.unread_index || topic.teaser && topic.teaser.index || 0);
-    if (requestedIndex > 0) {
-      requestAnimationFrame(() => {
-        const content = $("forum-content");
-        const exact = content.querySelector('[data-post-index="' + requestedIndex + '"]');
-        const last = list.querySelector(".post-card:last-of-type");
-        const target = exact || last;
+    if(requestedIndex>0||fallback&&fallback.targetPid){
+      requestAnimationFrame(()=>{
+        const content=$("forum-content");
+        const byPid=fallback&&fallback.targetPid?content.querySelector('[data-post-pid="'+String(fallback.targetPid).replace(/["\\]/g,"")+'"]'):null;
+        const exact=content.querySelector('[data-post-index="'+requestedIndex+'"]');
+        const last=list.querySelector(".post-card:last-of-type");
+        const target=byPid||exact||last;
         if (target) {
           target.classList.add("post-new-target");
           target.setAttribute("tabindex", "-1");
@@ -2769,13 +2749,11 @@
       showStatus("ההתראה מפנה לכתובת שאינה חלק מפורום אוצריא; היא לא נפתחה מחוץ לתוסף.", true);
       return;
     }
-    const quotedPostId=target.hash.match(/^#(?:pid|post-?)(\d+)$/i);
-    if(quotedPostId){
-      const canonical=await requestRaw("/api/post/"+encodeURIComponent(quotedPostId[1]));
-      if(!canonical.ok||!canonical.text.trim()){showStatus("לא ניתן לאתר את ההודעה שאליה מפנה הציטוט.",true);return;}
-      return openNotificationTarget(canonical.text.trim());
-    }
-    let route = target.pathname;
+    let linkedPostId=(target.hash.match(/^#(?:pid|post-?)(\d+)$/i)||[])[1]||"";
+    let route=target.pathname;const earlyPrefix=new URL(FORUM_BASE_URL).pathname.replace(/\/$/,"");
+    const earlyParts=route.startsWith(earlyPrefix+"/")?route.slice(earlyPrefix.length).split("/").filter(Boolean):route.split("/").filter(Boolean);
+    if(!linkedPostId&&earlyParts[0]==="post"&&/^\d+$/.test(earlyParts[1]||""))linkedPostId=earlyParts[1];
+    if(linkedPostId){const canonical=await requestRaw("/api/post/"+encodeURIComponent(linkedPostId));if(!canonical.ok||!canonical.text.trim()){showStatus("לא ניתן לאתר את ההודעה שאליה מפנה הקישור.",true);return;}try{target=new URL(canonical.text.trim(),FORUM_BASE_URL+"/");target.hash="";route=target.pathname;}catch(_){showStatus("שרת הפורום החזיר כתובת לא תקינה להודעה.",true);return;}}
     const prefix = new URL(FORUM_BASE_URL).pathname.replace(/\/$/, "");
     if (route.startsWith(prefix + "/")) route = route.slice(prefix.length);
     if (route === prefix || route === prefix + "/") route = "/";
@@ -2794,7 +2772,7 @@
       return openNotificationTarget(canonical.text.trim());
     }
     if (parts[0] === "topic" && parts[1] && /^\d+$/.test(parts[1])) {
-      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מקושר", targetIndex: Number(parts[3] || 0) };
+      const topic = { tid: parts[1], slug: parts[2] || "topic", title: "דיון מקושר", targetIndex: Number(parts[3] || 0), targetPid: linkedPostId || "" };
       state.currentTopic = topic;
       return loadTopic(topic);
     }
@@ -2977,12 +2955,8 @@
       renderRetry("החיבור לפורום זמין מתוך אוצריא בלבד.");
       return;
     }
-    if (state.loggedInUser) {
-      await refreshUnreadCount();
-      loadUnread();
-    } else {
-      loadCategories();
-    }
+    history.replaceState({...(history.state||{}),forumPath:state.loggedInUser?"/unread":"/",forumScrollTop:0},"",location.href);
+    if(state.loggedInUser){await refreshUnreadCount();loadUnread();}else{loadCategories();}
   }
 
   if (hostAvailable() && typeof window.Otzaria.on === "function") {
